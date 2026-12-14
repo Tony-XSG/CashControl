@@ -23,15 +23,16 @@ def test_convencion_de_nombres_aplica_a_restricciones_e_indices() -> None:
     prueba = MetaData(naming_convention=metadata.naming_convention)
     Table("tabla_padre_de_prueba", prueba, Column("id", Integer, primary_key=True))
     hija = Table(
-        "tabla_hija_con_nombre_largo",
+        "hija_con_nombre_largo",
         prueba,
         Column("id", Integer, primary_key=True),
         Column("tabla_padre_de_prueba_id", ForeignKey("tabla_padre_de_prueba.id")),
         Column("valor_restringido", String(10)),
-        CheckConstraint("valor_restringido IN ('a', 'b')", name="valor_restringido"),
+        CheckConstraint("valor_restringido IN ('a', 'b')", name="valor"),
     )
     Index(None, hija.c.tabla_padre_de_prueba_id, hija.c.valor_restringido)
     nombres = [r.name for r in hija.constraints] + [i.name for i in hija.indexes]
+    assert "ck_hija_con_nombre_largo_valor" in nombres
     for nombre in nombres:
         assert len(nombre) <= LONGITUD_MAXIMA_IDENTIFICADOR, nombre
 

@@ -2,6 +2,17 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.2.0] - 2026-12-14 — Fase 1: modelo de datos, migraciones y semillas
+
+### Agregado
+- Modelos SQLAlchemy de las 19 tablas de B6 (`app/models`), con dinero en centavos, CHECK en lugar de ENUM y fechas y horas siempre en UTC (`FechaHoraUTC`).
+- Migración inicial de Alembic `0001` (upgrade y downgrade).
+- `seeds/roles_permisos.py`: 3 roles, 16 permisos y la matriz exacta de B9.
+- `seeds/catalogos_desde_excel.py` y `scripts/sembrar_catalogos.py`: catálogos desde la guía.
+- `scripts/crear_admin.py`, `app/security/passwords.py` (Argon2id y política B10.1), `seeds/passwords_comunes.txt`.
+- `app/services/usuarios_service.py` (alta de usuarios) y `app/services/auditoria_service.py` (registro básico).
+- Pruebas: P23 sobre metadatos, migraciones, semillas, contraseñas y alta de usuarios.
+
 ## [0.1.0] - 2026-12-14 — Fase 0: preparación del proyecto
 
 ### Agregado

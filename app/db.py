@@ -35,13 +35,8 @@ def _n_uq(restriccion: object, tabla: object) -> str:
     return acortar_nombre(f"uq_{tabla.name}_{_columnas(restriccion)}")  # type: ignore[attr-defined]
 
 
-def _n_ck(restriccion: object, tabla: object) -> str:
-    nombre = restriccion.name  # type: ignore[attr-defined]
-    return acortar_nombre(f"ck_{tabla.name}_{nombre}")  # type: ignore[attr-defined]
-
-
 def _n_fk(restriccion: object, tabla: object) -> str:
-    destino = restriccion.referred_table.name  # type: ignore[attr-defined]
+    destino = restriccion.elements[0].target_fullname.split(".")[-2]  # type: ignore[attr-defined]
     return acortar_nombre(f"fk_{tabla.name}_{_columnas(restriccion)}_{destino}")  # type: ignore[attr-defined]
 
 
@@ -49,16 +44,16 @@ def _n_pk(restriccion: object, tabla: object) -> str:
     return acortar_nombre(f"pk_{tabla.name}")  # type: ignore[attr-defined]
 
 
-# Convención explícita de nombres (B4.13). Cada nombre se acorta a 30 caracteres.
+# Convención explícita de nombres (B4.13). Índices, únicas, FK y PK se acortan a 30.
 CONVENCION_NOMBRES: dict[str, object] = {
     "n_ix": _n_ix,
     "n_uq": _n_uq,
-    "n_ck": _n_ck,
     "n_fk": _n_fk,
     "n_pk": _n_pk,
     "ix": "%(n_ix)s",
     "uq": "%(n_uq)s",
-    "ck": "%(n_ck)s",
+    # Las CHECK llevan nombre explícito; la prueba P23 verifica que no pasen de 30.
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "%(n_fk)s",
     "pk": "%(n_pk)s",
 }

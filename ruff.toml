@@ -5,6 +5,8 @@ extend-exclude = ["migrations/versions"]
 
 [lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "N"]
+# N818 pide el sufijo inglés "Error"; los identificadores van en español (B1.4).
+ignore = ["N818"]
 
 [format]
 quote-style = "double"

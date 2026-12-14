@@ -3,7 +3,7 @@
 Aplicación web interna para dar seguimiento al cash que llega a las cuentas bancarias.
 Hecha con Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Jinja2, HTMX y Pico.css.
 
-Estado actual: **Fase 0** (proyecto base). Solo existe la ruta `/salud`.
+Estado actual: **Fase 1** (modelo de datos, migraciones y semillas). La aplicación web solo expone `/salud`.
 
 ## Requisitos
 
@@ -91,18 +91,45 @@ bash (macOS o Linux):
 .venv/bin/python -m ruff format --check .
 ```
 
-## Migraciones de base de datos
+## Base de datos, semillas y primer administrador
 
-Alembic está en `migrations/` y toma la URL de `DATABASE_URL`. Todavía no hay migraciones.
+Antes de sembrar catálogos, copia la guía a `referencia/GuiaProcesoBancos.xlsx` dentro de
+`CashControl`. Esa carpeta está en `.gitignore` y nunca se sube.
+
+Ejecuta los pasos en este orden. Las semillas se pueden repetir sin duplicar nada.
 
 PowerShell (Windows):
 ```powershell
-.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m scripts.sembrar_catalogos
+.\.venv\Scripts\python.exe -m scripts.crear_admin
 ```
 
 bash (macOS o Linux):
 ```bash
-.venv/bin/python -m alembic current
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m scripts.sembrar_catalogos
+.venv/bin/python -m scripts.crear_admin
+```
+
+- `alembic upgrade head` crea las 19 tablas en la base de `DATABASE_URL` (por defecto `data/app.db`).
+- `scripts.sembrar_catalogos` crea los 3 roles, los 16 permisos y los siete catálogos, y muestra
+  cuántos valores leyó y creó en cada uno. Acepta `--archivo RUTA` para otra ubicación de la guía.
+- `scripts.crear_admin` pide usuario, nombre, correo y contraseña (sin eco). La contraseña debe
+  tener al menos 12 caracteres, letras y números, ser distinta del usuario y del correo y no estar
+  en `seeds/passwords_comunes.txt`.
+- Solo roles y permisos: `python -m seeds.roles_permisos`.
+
+Para revertir todas las tablas (borra los datos):
+
+PowerShell (Windows):
+```powershell
+.\.venv\Scripts\python.exe -m alembic downgrade base
+```
+
+bash (macOS o Linux):
+```bash
+.venv/bin/python -m alembic downgrade base
 ```
 
 ## Actualizar requirements.lock
