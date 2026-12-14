@@ -1,0 +1,10 @@
+# Configuración de ruff (formato y lint).
+target-version = "py312"
+line-length = 100
+extend-exclude = ["migrations/versions"]
+
+[lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N"]
+
+[format]
+quote-style = "double"

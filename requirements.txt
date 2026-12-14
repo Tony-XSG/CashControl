@@ -1,0 +1,23 @@
+# Dependencias directas. Las versiones exactas instaladas quedan en requirements.lock.
+# Versiones mínimas: las estables más recientes verificadas en PyPI el 2026-12-14.
+
+# Aplicación
+fastapi>=0.168.1
+uvicorn[standard]>=0.57.0
+sqlalchemy>=2.1.10
+alembic>=1.20.1
+pydantic-settings>=2.16.4
+jinja2>=3.1.6
+python-multipart>=0.0.34
+openpyxl>=3.1.5
+argon2-cffi>=25.1.0
+# Base de zonas horarias IANA: Windows no la trae y zoneinfo la necesita (ver DECISIONES).
+tzdata>=2026.6
+
+# Desarrollo y pruebas
+pytest>=9.2.0
+httpx>=0.29.0
+# El cliente de pruebas de Starlette 1.x pide httpx2; con httpx emite aviso de obsolescencia.
+httpx2>=2.18.1
+ruff>=0.17.7
+pip-audit>=2.10.1

@@ -1,0 +1,18 @@
+# Secretos y datos locales (B5)
+.env
+data/
+referencia/
+*.db
+
+# Excel: nunca se versionan, salvo los fixtures anonimizados de pruebas
+*.xlsx
+!tests/fixtures/*.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
