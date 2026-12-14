@@ -73,12 +73,14 @@ def test_aplicacion_se_niega_a_arrancar_en_produccion_sin_secret_key(tmp_path: P
     """Importar app.main en producción sin SECRET_KEY termina con un mensaje claro."""
     entorno = {**os.environ, "ENTORNO": "produccion", "SECRET_KEY": ""}
     entorno["PYTHONPATH"] = str(RAIZ_PROYECTO)
+    entorno["PYTHONIOENCODING"] = "utf-8"
     resultado = subprocess.run(
         [sys.executable, "-c", "import app.main"],
         cwd=tmp_path,
         env=entorno,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
     )
     assert resultado.returncode != 0

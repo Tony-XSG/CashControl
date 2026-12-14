@@ -7,14 +7,14 @@ Estado actual: **Fase 0** (proyecto base). Solo existe la ruta `/salud`.
 
 ## Requisitos
 
-- Python 3.12 o superior.
+- Python 3.12 o superior (en Windows probado con Python 3.13; el comando `python` debe apuntar a esa versión).
 - Git.
 
 Comprueba tu versión de Python:
 
 PowerShell (Windows):
 ```powershell
-py -3.12 --version
+python --version
 ```
 
 bash (macOS o Linux):
