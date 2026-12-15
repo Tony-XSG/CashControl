@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block titulo %}Auditoría{% endblock %}
+{% block contenido %}
+<h1>Auditoría</h1>
+<form method="get" action="/auditoria" class="filtros" role="search">
+  <div class="grid-filtros">
+    <label>Usuario
+      <select name="usuario">
+        <option value="">Todos</option>
+        {% for u in usuarios %}<option value="{{ u.id }}"{% if f.usuario_id == u.id %} selected{% endif %}>{{ u.username }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Acción
+      <select name="accion">
+        <option value="">Todas</option>
+        {% for codigo, texto in acciones %}<option value="{{ codigo }}"{% if f.accion == codigo %} selected{% endif %}>{{ codigo }} · {{ texto }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Desde <input type="date" name="desde" value="{{ f.desde.isoformat() if f.desde else '' }}"></label>
+    <label>Hasta <input type="date" name="hasta" value="{{ f.hasta.isoformat() if f.hasta else '' }}"></label>
+    <label>Movimiento <input type="number" name="movimiento" min="1" value="{{ f.movimiento_id if f.movimiento_id is not none else '' }}"></label>
+  </div>
+  <div class="acciones">
+    <button type="submit">Filtrar</button>
+    <a href="/auditoria" role="button" class="secondary outline">Limpiar</a>
+    <a href="{{ url_csv }}" role="button" class="secondary outline" download>Exportar a CSV</a>
+  </div>
+</form>
+<p class="resumen">{{ total }} fila(s). Página {{ f.pagina }} de {{ paginas }}.</p>
+<div class="tabla">
+<table class="auditoria striped">
+  <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Entidad</th><th>Movimiento</th><th>Detalle</th><th>Antes</th><th>Después</th><th>IP</th><th>Navegador</th></tr></thead>
+  <tbody>
+  {% for a in filas %}
+  <tr>
+    <td>{{ a.ocurrido_en | hora_local("%Y-%m-%d %H:%M:%S") }}</td>
+    <td>{{ a.username or "sistema" }}</td>
+    <td title="{{ a.accion | accion }}">{{ a.accion }}</td>
+    <td>{{ a.entidad or "" }}{% if a.entidad_id is not none %} {{ a.entidad_id }}{% endif %}</td>
+    <td>{{ a.movimiento_id if a.movimiento_id is not none else "" }}</td>
+    <td class="cambio-json">{{ a.detalle or "" }}</td>
+    <td class="cambio-json">{{ a.antes or "" }}</td>
+    <td class="cambio-json">{{ a.despues or "" }}</td>
+    <td>{{ a.ip or "" }}</td>
+    <td class="cambio-json">{{ a.user_agent or "" }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="10">No hay filas con estos filtros.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<nav class="acciones" aria-label="Páginas">
+  {% if f.pagina > 1 %}<a href="{{ url_pagina(f.pagina - 1) }}">Anterior</a>{% endif %}
+  {% if f.pagina < paginas %}<a href="{{ url_pagina(f.pagina + 1) }}">Siguiente</a>{% endif %}
+</nav>
+{% endblock %}

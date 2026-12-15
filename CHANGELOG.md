@@ -2,6 +2,24 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.9.0] - 2026-12-15 — Fase 8: catálogos, auditoría, endurecimiento y Docker
+
+### Agregado
+- Pantalla Catálogos (permiso `catalogos.editar`): agregar, renombrar (muestra cuántos registros usan el valor), activar o desactivar y ordenar los siete catálogos, con auditoría CATALOGO_CREAR, CATALOGO_EDITAR y CATALOGO_DESACTIVAR.
+- Generar mes en Referencia adicional: crea «LoB MM-AA» para cada LoB activa del periodo elegido.
+- Pantalla Auditoría (permiso `auditoria.ver_global`): bitácora global con IP y navegador, filtros por usuario, acción, fechas y movimiento, páginas de 50 y exportación a CSV auditada.
+- Docker: `docker/Dockerfile` en dos etapas con usuario sin privilegios; `docker/docker-compose.yml` con PostgreSQL 18, migraciones con un usuario dueño, la aplicación con un usuario sin DDL y Caddy con HTTPS; `docker/docker-compose.pruebas.yml` para la suite en PostgreSQL.
+- `pytest --db=postgres`: toda la suite corre también en PostgreSQL (P23).
+- `scripts/copiar_bd.py`: copia entre dos `DATABASE_URL` en orden de dependencias y verifica conteos.
+- `scripts/respaldar.py`: respaldo completo verificado, cifrado con `RESPALDO_CLAVE` (obligatoria en producción), con `--generar-clave` y `--descifrar`.
+- `docs/SEGURIDAD.md`: las 18 reglas de B10 con su evidencia.
+- Pruebas: P22 completa (cada acción de B13 tiene quien la registre y una prueba de su fila, cierre de sesión, bitácora global 403), logs sin datos sensibles, autoescape y filtro `safe`, sin CORS, catálogos, auditoría, copia y respaldo cifrado.
+
+### Cambiado
+- Dependencias nuevas: `psycopg[binary]` 3.3.10 y `cryptography` 51.0.1. pip-audit sin hallazgos.
+- Nueva variable `RESPALDO_CLAVE` en `.env.example`.
+- README: Catálogos, Auditoría, pruebas en PostgreSQL, respaldos, copia de la base y despliegue con Docker.
+
 ## [0.8.0] - 2026-12-15 — Fase 7: confirmación de monto y exportación
 
 ### Agregado

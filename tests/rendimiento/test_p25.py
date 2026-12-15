@@ -17,7 +17,7 @@ from app.services.usuarios_service import DatosUsuario, crear_usuario
 from seeds.roles_permisos import sembrar_roles_permisos
 from tests.sinteticos import sembrar_catalogos_prueba
 
-pytestmark = pytest.mark.rendimiento
+pytestmark = [pytest.mark.rendimiento, pytest.mark.solo_sqlite]
 
 CANTIDAD = 100_000
 HOY = date(2026, 6, 15)

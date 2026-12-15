@@ -1,0 +1,3 @@
+# Los scripts que corren dentro de los contenedores (Linux) deben conservar saltos de línea LF
+# aunque git en Windows convierta el resto a CRLF.
+*.sh text eol=lf

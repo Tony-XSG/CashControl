@@ -81,3 +81,11 @@ tr.eliminado td { text-decoration: line-through; }
 .correo-html table { width: auto; }
 .correo-html th, .correo-html td { border: 1px solid #98a2b3; padding: 0.25rem 0.5rem; }
 .copiado { margin-left: 0.75rem; color: var(--color-aplicado); }
+
+/* Catálogos y Auditoría */
+tr.inactivo td { color: #667085; }
+.acciones-catalogo { white-space: nowrap; }
+.acciones-catalogo button { padding: 0.2rem 0.5rem; font-size: 0.85em; margin: 0 0.25rem 0.25rem 0; }
+.acciones-catalogo details { display: inline-block; vertical-align: top; }
+.auditoria td { white-space: nowrap; }
+.auditoria td.cambio-json { white-space: pre-wrap; max-width: 28rem; overflow-wrap: anywhere; font-size: 0.85em; }

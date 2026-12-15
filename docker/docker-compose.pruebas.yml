@@ -1,0 +1,26 @@
+# PostgreSQL desechable para correr la suite con --db=postgres (B4.15).
+#
+#   docker compose -f docker/docker-compose.pruebas.yml up -d --wait
+#   pytest --db=postgres
+#   docker compose -f docker/docker-compose.pruebas.yml down
+#
+# Solo escucha en 127.0.0.1, guarda los datos en memoria y no lleva datos reales.
+name: cash-bancos-pruebas
+
+services:
+  db_pruebas:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: cash_pruebas
+      POSTGRES_USER: cash
+      # Base de pruebas local y desechable: sin contraseña, solo accesible desde este equipo.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cash -d cash_pruebas"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

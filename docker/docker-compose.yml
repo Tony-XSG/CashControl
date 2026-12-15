@@ -1,0 +1,93 @@
+# Producción local o en servidor: aplicación, PostgreSQL y Caddy con HTTPS.
+#
+# Desde la raíz del proyecto (ver README, sección Despliegue con Docker):
+#   docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
+#
+# Todos los secretos vienen de docker/.env (fuera de git).
+name: cash-bancos
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cash}
+      # Dueño de la base: solo lo usan las migraciones (DDL).
+      POSTGRES_USER: ${POSTGRES_USER:-cash_migraciones}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en docker/.env}
+      # Usuario de la aplicación: solo lee y escribe datos (B10.17).
+      APP_DB_USER: ${APP_DB_USER:-cash_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Define APP_DB_PASSWORD en docker/.env}
+    volumes:
+      - datos_postgres:/var/lib/postgresql
+      - ./postgres/01_usuario_app.sh:/docker-entrypoint-initdb.d/01_usuario_app.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Sin puertos publicados: solo la red interna llega a la base.
+
+  migrar:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: cash-bancos-app:latest
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      ENTORNO: produccion
+      SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY en docker/.env}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cash_migraciones}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cash}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: cash-bancos-app:latest
+    restart: unless-stopped
+    environment:
+      ENTORNO: produccion
+      SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY en docker/.env}
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-cash_app}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-cash}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Mexico_City}
+      # 127.0.0.1 es para la revisión de salud dentro del contenedor.
+      ALLOWED_HOSTS: ${DOMINIO:-localhost},127.0.0.1
+      DIAS_COMENTARIO_OBLIGATORIO: ${DIAS_COMENTARIO_OBLIGATORIO:-30}
+      DIAS_SEGUIMIENTO_MAX: ${DIAS_SEGUIMIENTO_MAX:-30}
+      SESION_INACTIVIDAD_MIN: ${SESION_INACTIVIDAD_MIN:-30}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      # Cifra los respaldos de scripts/respaldar.py (B10.17).
+      RESPALDO_CLAVE: ${RESPALDO_CLAVE:?Define RESPALDO_CLAVE en docker/.env}
+    volumes:
+      - datos_app:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+    # Sin puertos publicados: solo Caddy llega a la aplicación.
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMINIO: ${DOMINIO:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - datos_caddy:/data
+      - config_caddy:/config
+    depends_on:
+      - app
+
+volumes:
+  datos_postgres:
+  datos_app:
+  datos_caddy:
+  config_caddy:

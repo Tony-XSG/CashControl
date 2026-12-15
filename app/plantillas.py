@@ -18,12 +18,13 @@ from app.services.normalizacion import formatear_monto
 DIRECTORIO = Path(__file__).resolve().parent / "templates"
 
 # Enlaces de la barra superior: (texto, ruta, permiso). Solo rutas que ya existen.
-# TODO fases siguientes: Catálogos y Auditoría.
 ENLACES: tuple[tuple[str, str, str], ...] = (
     ("Tablero", "/", "registros.ver"),
     ("Registros", "/registros", "registros.ver"),
     ("Cargas", "/cargas", "cargas.diaria"),
+    ("Catálogos", "/catalogos", "catalogos.editar"),
     ("Usuarios", "/usuarios", "usuarios.administrar"),
+    ("Auditoría", "/auditoria", "auditoria.ver_global"),
     ("Mi cuenta", "/cuenta", "cuenta.propia"),
 )
 

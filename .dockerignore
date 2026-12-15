@@ -1,0 +1,17 @@
+# Nada sensible ni local entra a la imagen.
+.env
+docker/.env
+data/
+referencia/
+respaldos/
+*.cifrado
+caddy-local.crt
+*.db
+*.xlsx
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+tests/
+docs/

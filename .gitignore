@@ -1,8 +1,13 @@
 # Secretos y datos locales (B5)
 .env
+docker/.env
+# Respaldos copiados desde Docker y certificado local de Caddy
+respaldos/
+caddy-local.crt
 data/
 referencia/
 *.db
+*.cifrado
 
 # Excel: nunca se versionan, salvo los fixtures anonimizados de pruebas
 *.xlsx

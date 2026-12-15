@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, Integer, String, Table
 
 from app.db import LONGITUD_MAXIMA_IDENTIFICADOR, acortar_nombre, crear_motor, metadata
@@ -37,6 +38,7 @@ def test_convencion_de_nombres_aplica_a_restricciones_e_indices() -> None:
         assert len(nombre) <= LONGITUD_MAXIMA_IDENTIFICADOR, nombre
 
 
+@pytest.mark.solo_sqlite
 def test_sqlite_activa_llaves_foraneas(tmp_path: Path) -> None:
     """Cada conexión SQLite tiene PRAGMA foreign_keys=ON (B4.12)."""
     motor = crear_motor(f"sqlite:///{(tmp_path / 'fk.db').as_posix()}")

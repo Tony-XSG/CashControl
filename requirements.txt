@@ -13,6 +13,10 @@ openpyxl>=3.1.5
 argon2-cffi>=25.1.0
 # Base de zonas horarias IANA: Windows no la trae y zoneinfo la necesita (ver DECISIONES).
 tzdata>=2026.6
+# Controlador de PostgreSQL (producción y pruebas con --db=postgres).
+psycopg[binary]>=3.3.10
+# Cifrado de respaldos (B10.17).
+cryptography>=51.0.1
 
 # Desarrollo y pruebas
 pytest>=9.2.0

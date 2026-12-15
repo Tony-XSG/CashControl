@@ -6,6 +6,7 @@ pruebas nunca usen el archivo .env ni la base data/app.db de la persona.
 
 import os
 import secrets
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,18 +15,30 @@ import pytest
 
 _DIRECTORIO_PRUEBAS = Path(tempfile.mkdtemp(prefix="cash_pruebas_"))
 
+# --db=postgres corre toda la suite en PostgreSQL (B4.15). Se lee aquí, antes de importar la
+# aplicación, porque la URL de la base se fija al importar app.db.
+EN_POSTGRES = "--db=postgres" in sys.argv or os.environ.get("PRUEBAS_DB") == "postgres"
+# Base de pruebas de docker/docker-compose.pruebas.yml (solo escucha en 127.0.0.1, sin datos
+# reales). Se puede cambiar con PRUEBAS_DATABASE_URL.
+URL_POSTGRES = os.environ.get(
+    "PRUEBAS_DATABASE_URL", "postgresql+psycopg://cash@127.0.0.1:5433/cash_pruebas"
+)
+
 # Todas las variables se fijan aquí para que el archivo .env de la persona no influya.
 os.environ.update(
     {
         "ENTORNO": "desarrollo",
         "SECRET_KEY": secrets.token_urlsafe(32),
         "ALLOWED_HOSTS": "testserver,localhost,127.0.0.1",
-        "DATABASE_URL": f"sqlite:///{(_DIRECTORIO_PRUEBAS / 'pruebas.db').as_posix()}",
+        "DATABASE_URL": URL_POSTGRES
+        if EN_POSTGRES
+        else f"sqlite:///{(_DIRECTORIO_PRUEBAS / 'pruebas.db').as_posix()}",
         "APP_TIMEZONE": "UTC",
         "DIAS_COMENTARIO_OBLIGATORIO": "30",
         "DIAS_SEGUIMIENTO_MAX": "30",
         "SESION_INACTIVIDAD_MIN": "30",
         "MAX_UPLOAD_MB": "25",
+        "RESPALDO_CLAVE": "",
     }
 )
 
@@ -34,7 +47,29 @@ from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 import app.models  # noqa: E402, F401  Registra todas las tablas.
 from app.db import crear_motor, metadata  # noqa: E402
 
-# TODO fase 2: opción --db=postgres con docker-compose.pruebas.yml (B4.15).
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Opción --db: sqlite (por defecto) o postgres."""
+    parser.addoption(
+        "--db",
+        choices=("sqlite", "postgres"),
+        default="sqlite",
+        help="Motor de base de datos de las pruebas (B4.15).",
+    )
+
+
+def pytest_report_header() -> str:
+    return f"base de datos de pruebas: {'PostgreSQL' if EN_POSTGRES else 'SQLite'}"
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Las pruebas marcadas solo_sqlite se omiten en PostgreSQL."""
+    if not EN_POSTGRES:
+        return
+    omitir = pytest.mark.skip(reason="Prueba propia de SQLite")
+    for item in items:
+        if "solo_sqlite" in item.keywords:
+            item.add_marker(omitir)
 
 
 @pytest.fixture(autouse=True)
@@ -49,10 +84,16 @@ def directorio_datos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def fabrica_sesion(tmp_path: Path) -> Iterator[sessionmaker[Session]]:
-    """Base SQLite nueva con todas las tablas, aislada por prueba."""
-    motor = crear_motor(f"sqlite:///{(tmp_path / 'prueba.db').as_posix()}")
+    """Base nueva con todas las tablas, aislada por prueba (SQLite o PostgreSQL)."""
+    if EN_POSTGRES:
+        motor = crear_motor(URL_POSTGRES)
+        metadata.drop_all(motor)
+    else:
+        motor = crear_motor(f"sqlite:///{(tmp_path / 'prueba.db').as_posix()}")
     metadata.create_all(motor)
     yield sessionmaker(bind=motor, expire_on_commit=False)
+    if EN_POSTGRES:
+        metadata.drop_all(motor)
     motor.dispose()
 
 

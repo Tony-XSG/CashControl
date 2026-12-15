@@ -3,9 +3,9 @@
 Aplicación web interna para dar seguimiento al cash que llega a las cuentas bancarias.
 Hecha con Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Jinja2, HTMX y Pico.css.
 
-Estado actual: **Fase 4** (carga histórica). Ya puedes iniciar sesión, gestionar usuarios, ver el
-Tablero, consultar Registros con todos los campos calculados y cargar el histórico desde un Excel
-con el formato de la hoja CC.
+Estado actual: **Fase 8** (catálogos, auditoría, endurecimiento y Docker). Todas las pantallas
+están completas: Tablero, Registros con su panel, Cargas, Usuarios, Catálogos, Auditoría y Mi
+cuenta. Para producción hay imagen de Docker con PostgreSQL y HTTPS (ver Despliegue con Docker).
 
 ## Requisitos
 
@@ -216,6 +216,26 @@ bash (macOS o Linux):
 Sin `--archivo` busca `referencia/GuiaProcesoBancos.xlsx`. Si el archivo no existe, esas pruebas
 aparecen como omitidas.
 
+## Catálogos
+
+Menú Catálogos (solo administrador, permiso `catalogos.editar`). Para cada catálogo puedes
+agregar un valor, renombrarlo, activarlo o desactivarlo y cambiar su orden con las flechas. Los
+valores no se borran: un valor desactivado deja de ofrecerse en las listas, pero los registros
+que ya lo usan lo conservan. Al renombrar se muestra cuántos registros lo usan. No se aceptan
+duplicados (sin distinguir mayúsculas).
+
+En Referencia adicional, **Generar mes** crea «LoB MM-AA» para cada LoB activa del periodo que
+elijas (AAAA-MM) y omite las que ya existen. Todo cambio queda en la auditoría.
+
+## Auditoría
+
+Menú Auditoría (solo administrador, permiso `auditoria.ver_global`). Muestra la bitácora global
+con fecha y hora en la zona de `APP_TIMEZONE`, usuario, acción, movimiento, antes y después, IP
+y navegador. Filtra por usuario, acción, rango de fechas y movimiento, en páginas de 50.
+**Exportar CSV** descarga lo filtrado (máximo 100 000 filas, sin fórmulas) y esa exportación
+también queda auditada. Analista y lectura reciben 403; ellos ven el historial de cada
+movimiento en su panel.
+
 ## Pruebas y calidad
 
 PowerShell (Windows):
@@ -235,6 +255,29 @@ bash (macOS o Linux):
 La prueba de rendimiento P25 (100 000 asignaciones) tarda unos segundos. Para omitirla agrega
 `-m "not rendimiento"` a pytest. P02 a P05 y la reimportación de P21 aparecen como omitidas hasta
 que generes `tests/fixtures/guia_anonima.xlsx`.
+
+### Pruebas en PostgreSQL
+
+La misma suite corre en PostgreSQL con `--db=postgres` (P23). Levanta una base desechable con
+Docker (escucha solo en `127.0.0.1:5433`, sin datos reales) y apágala al terminar.
+
+PowerShell (Windows):
+```powershell
+docker compose -f docker/docker-compose.pruebas.yml up -d --wait
+.\.venv\Scripts\python.exe -m pytest --db=postgres
+docker compose -f docker/docker-compose.pruebas.yml down
+```
+
+bash (macOS o Linux):
+```bash
+docker compose -f docker/docker-compose.pruebas.yml up -d --wait
+.venv/bin/python -m pytest --db=postgres
+docker compose -f docker/docker-compose.pruebas.yml down
+```
+
+Para usar otra base define `PRUEBAS_DATABASE_URL` (la suite borra y crea las tablas en ella: nunca
+apuntes a una base con datos). Las pruebas propias de SQLite (P25 y llaves foráneas de SQLite)
+se omiten en PostgreSQL.
 
 ## Base de datos, semillas y primer administrador
 
@@ -279,6 +322,210 @@ bash (macOS o Linux):
 .venv/bin/python -m alembic downgrade base
 ```
 
+## Respaldos
+
+`scripts.respaldar` copia toda la base (SQLite o PostgreSQL) a un archivo SQLite en
+`data/respaldos/AAAAMMDD_HHMMSS.db`, verifica los conteos de cada tabla y, con `--excel`, guarda
+también la hoja CC completa. Si `RESPALDO_CLAVE` está definida, cada archivo se cifra (queda
+como `.cifrado`, permisos 600) y no queda copia sin cifrar. En producción la clave es obligatoria.
+
+PowerShell (Windows):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.respaldar --generar-clave
+.\.venv\Scripts\python.exe -m scripts.respaldar --excel
+.\.venv\Scripts\python.exe -m scripts.respaldar --descifrar data\respaldos\20261215_120000.db.cifrado
+```
+
+bash (macOS o Linux):
+```bash
+.venv/bin/python -m scripts.respaldar --generar-clave
+.venv/bin/python -m scripts.respaldar --excel
+.venv/bin/python -m scripts.respaldar --descifrar data/respaldos/20261215_120000.db.cifrado
+```
+
+Guarda `RESPALDO_CLAVE` fuera del servidor (por ejemplo en un gestor de contraseñas): sin ella
+no se puede descifrar ningún respaldo.
+
+## Copiar la base a otro servidor
+
+`scripts.copiar_bd` copia todos los datos entre dos `DATABASE_URL` en orden de dependencias y
+verifica los conteos (por ejemplo, de tu SQLite local al PostgreSQL de producción). El destino
+debe tener las tablas creadas (`alembic upgrade head`) y estar vacío. Pasa las cadenas por
+variables de entorno para que no queden en el historial de la terminal.
+
+PowerShell (Windows):
+```powershell
+$env:COPIA_ORIGEN = "sqlite:///./data/app.db"
+$env:COPIA_DESTINO = Read-Host "Cadena de conexión destino"
+.\.venv\Scripts\python.exe -m scripts.copiar_bd
+Remove-Item Env:COPIA_ORIGEN, Env:COPIA_DESTINO
+```
+
+bash (macOS o Linux):
+```bash
+export COPIA_ORIGEN="sqlite:///./data/app.db"
+read -rs -p "Cadena de conexión destino: " COPIA_DESTINO && export COPIA_DESTINO
+.venv/bin/python -m scripts.copiar_bd
+unset COPIA_ORIGEN COPIA_DESTINO
+```
+
+## Despliegue con Docker
+
+`docker/docker-compose.yml` levanta cuatro servicios:
+
+- `db`: PostgreSQL 18, sin puertos publicados. El dueño de la base (`POSTGRES_USER`) solo lo usan
+  las migraciones; la aplicación entra con `APP_DB_USER`, que solo lee y escribe datos (sin DDL).
+- `migrar`: corre `alembic upgrade head` con el usuario dueño y termina.
+- `app`: la aplicación (usuario `cash` sin privilegios, sistema de archivos de solo lectura salvo
+  `/app/data`). Arranca solo si la migración terminó bien.
+- `caddy`: único servicio expuesto (puertos 80 y 443). Da HTTPS y redirige HTTP a HTTPS.
+
+Requisitos: Docker Desktop (Windows o macOS) o Docker Engine con el plugin compose (Linux).
+
+### 1. Crear docker/.env
+
+Copia el ejemplo y llena cada valor. `docker/.env` está en `.gitignore`: nunca lo subas.
+
+PowerShell (Windows):
+```powershell
+Copy-Item docker\.env.example docker\.env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+notepad docker\.env
+```
+
+bash (macOS o Linux):
+```bash
+cp docker/.env.example docker/.env
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+chmod 600 docker/.env && nano docker/.env
+```
+
+Usa el primer comando una vez para cada uno de `SECRET_KEY`, `POSTGRES_PASSWORD` y
+`APP_DB_PASSWORD` (generan solo letras, números, `-` y `_`, seguros dentro de una cadena de
+conexión), y el segundo para `RESPALDO_CLAVE`. Para probar en tu equipo deja `DOMINIO=localhost`.
+
+### 2. Construir y levantar
+
+PowerShell (Windows):
+```powershell
+docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
+docker compose -f docker/docker-compose.yml --env-file docker/.env ps -a
+```
+
+bash (macOS o Linux):
+```bash
+docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
+docker compose -f docker/docker-compose.yml --env-file docker/.env ps -a
+```
+
+Debes ver `db` y `app` como `healthy`, `caddy` como `Up` y `migrar` como `Exited (0)`.
+
+### 3. Sembrar catálogos y crear el administrador
+
+La guía se monta solo para esta orden y en modo lectura; no queda dentro de la imagen.
+
+PowerShell (Windows):
+```powershell
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm -v "${PWD}\referencia:/app/referencia:ro" app python -m scripts.sembrar_catalogos
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm app python -m scripts.crear_admin
+```
+
+bash (macOS o Linux):
+```bash
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm -v "$PWD/referencia:/app/referencia:ro" app python -m scripts.sembrar_catalogos
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm app python -m scripts.crear_admin
+```
+
+Para empezar con los datos de tu SQLite local en lugar de una base vacía, copia antes de crear
+el administrador (la base debe estar recién migrada y vacía, así que no siembres). La copia
+corre en un contenedor de la misma red, con el usuario dueño de la base y tu `data/` montada en
+solo lectura. Escribe la contraseña de `POSTGRES_PASSWORD` cuando la pida:
+
+PowerShell (Windows):
+```powershell
+$clave = Read-Host "POSTGRES_PASSWORD"
+$env:COPIA_ORIGEN = "sqlite:////origen/app.db"
+$env:COPIA_DESTINO = "postgresql+psycopg://cash_migraciones:$clave@db:5432/cash"
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm -v "${PWD}\data:/origen:ro" -e COPIA_ORIGEN -e COPIA_DESTINO app python -m scripts.copiar_bd
+Remove-Item Env:COPIA_ORIGEN, Env:COPIA_DESTINO; Remove-Variable clave
+```
+
+bash (macOS o Linux):
+```bash
+read -rs -p "POSTGRES_PASSWORD: " clave; echo
+export COPIA_ORIGEN="sqlite:////origen/app.db"
+export COPIA_DESTINO="postgresql+psycopg://cash_migraciones:$clave@db:5432/cash"
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm -v "$PWD/data:/origen:ro" -e COPIA_ORIGEN -e COPIA_DESTINO app python -m scripts.copiar_bd
+unset COPIA_ORIGEN COPIA_DESTINO clave
+```
+
+Los usuarios copiados conservan sus contraseñas; `scripts.crear_admin` solo hace falta si
+quieres otro administrador.
+
+### 4. Entrar
+
+Abre https://localhost. Con `DOMINIO=localhost`, Caddy usa su propia autoridad local y el
+navegador avisará que el certificado no es de confianza. Para confiar en ella, copia el
+certificado raíz y agrégalo al almacén del sistema:
+
+PowerShell (Windows, como administrador):
+```powershell
+docker compose -f docker/docker-compose.yml --env-file docker/.env cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-local.crt
+Import-Certificate -FilePath caddy-local.crt -CertStoreLocation Cert:\LocalMachine\Root
+```
+
+bash (macOS):
+```bash
+docker compose -f docker/docker-compose.yml --env-file docker/.env cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-local.crt
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain caddy-local.crt
+```
+
+En un servidor con nombre público, pon ese nombre en `DOMINIO` y abre los puertos 80 y 443:
+Caddy obtiene y renueva el certificado solo.
+
+### 5. Respaldos en Docker
+
+Los respaldos quedan cifrados en el volumen de la aplicación. Cópialos fuera del servidor:
+
+PowerShell (Windows):
+```powershell
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm app python -m scripts.respaldar --excel
+docker compose -f docker/docker-compose.yml --env-file docker/.env cp app:/app/data/respaldos .\respaldos
+```
+
+bash (macOS o Linux):
+```bash
+docker compose -f docker/docker-compose.yml --env-file docker/.env run --rm app python -m scripts.respaldar --excel
+docker compose -f docker/docker-compose.yml --env-file docker/.env cp app:/app/data/respaldos ./respaldos
+```
+
+### 6. Actualizar o detener
+
+Después de traer cambios del repositorio, `up -d --build` reconstruye la imagen y corre las
+migraciones nuevas antes de arrancar la aplicación. `down` detiene todo y conserva los datos;
+`down -v` **borra** los volúmenes (base, respaldos y certificados).
+
+PowerShell (Windows):
+```powershell
+docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
+docker compose -f docker/docker-compose.yml --env-file docker/.env down
+```
+
+bash (macOS o Linux):
+```bash
+docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
+docker compose -f docker/docker-compose.yml --env-file docker/.env down
+```
+
+### Base de datos externa
+
+Si la base no está en este compose (un PostgreSQL administrado), crea igual dos usuarios
+(dueño para migraciones y usuario de aplicación solo con SELECT, INSERT, UPDATE y DELETE; ver
+`docker/postgres/01_usuario_app.sh`) y exige TLS agregando `?sslmode=verify-full` a ambas
+cadenas de conexión (B10.17).
+
 ## Actualizar requirements.lock
 
 Después de cambiar `requirements.txt`:
@@ -303,5 +550,6 @@ La carpeta `referencia/` (con `GuiaProcesoBancos.xlsx`) va dentro de `CashContro
 ## Documentación
 
 - `docs/DECISIONES.md`: decisiones tomadas y su motivo.
+- `docs/SEGURIDAD.md`: las 18 reglas de seguridad de B10 con su evidencia.
 - `CHANGELOG.md`: cambios por fase.
 - `app/static/vendor/VERSIONES.md`: origen y hash de HTMX y Pico.css.

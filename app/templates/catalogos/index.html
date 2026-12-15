@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block titulo %}Catálogos · {{ titulo }}{% endblock %}
+{% block contenido %}
+<h1>Catálogos</h1>
+<nav class="pestanas" aria-label="Catálogos">
+  <ul>
+    {% for clave, nombre in catalogos %}
+    <li><a href="/catalogos/{{ clave }}"{% if clave == tabla %} aria-current="page"{% endif %}>{{ nombre }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+<h2>{{ titulo }}</h2>
+{% if mensaje %}<p class="aviso-ok" role="status">{{ mensaje }}</p>{% endif %}
+{% include "_parciales/errores_generales.html" %}
+<p class="nota">Los valores no se borran: se desactivan. No se permiten duplicados (sin distinguir mayúsculas). Los inactivos siguen en los registros que ya los usan, pero no se pueden elegir.</p>
+<details class="edicion"{% if v.valor or generales %} open{% endif %}>
+  <summary>Agregar valor</summary>
+  <form method="post" action="/catalogos/{{ tabla }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="grid-filtros">
+      <label>Valor <input name="valor" required maxlength="150" value="{{ v.valor or '' }}"></label>
+      <label>Descripción <input name="descripcion" maxlength="500" value="{{ v.descripcion or '' }}"></label>
+      {% if con_periodo %}<label>Periodo (AAAA-MM) <input name="periodo" pattern="\d{4}-(0[1-9]|1[0-2])" maxlength="7" placeholder="2026-09" value="{{ v.periodo or '' }}"></label>{% endif %}
+    </div>
+    <button type="submit">Agregar</button>
+  </form>
+</details>
+{% if con_periodo %}
+<details class="edicion">
+  <summary>Generar las referencias del mes</summary>
+  <form method="post" action="/catalogos/cat_referencia_adicional/generar-mes">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <p class="nota">Crea «LoB MM-AA» con su periodo para cada LoB activa. Las que ya existan se omiten.</p>
+    <label>Mes <input type="month" name="mes" required value="{{ v.mes or '' }}"></label>
+    <button type="submit">Generar</button>
+  </form>
+</details>
+{% endif %}
+<div class="tabla">
+<table>
+  <thead><tr><th>Orden</th><th>Valor</th><th>Descripción</th>{% if con_periodo %}<th>Periodo</th>{% endif %}<th>Activo</th><th>Registros que lo usan</th><th>Acciones</th></tr></thead>
+  <tbody>
+  {% for item in valores %}{% set c = item.valor %}
+  <tr{% if not c.activo %} class="inactivo"{% endif %}>
+    <td>{{ c.orden }}</td>
+    <td>{{ c.valor }}</td>
+    <td>{{ c.descripcion or "" }}</td>
+    {% if con_periodo %}<td>{{ c.periodo or "" }}</td>{% endif %}
+    <td>{{ "Sí" if c.activo else "No" }}</td>
+    <td class="numero">{{ item.usos }}</td>
+    <td class="acciones-catalogo">
+      <form method="post" action="/catalogos/{{ tabla }}/{{ c.id }}/mover" class="en-linea">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button type="submit" name="direccion" value="arriba" class="secondary outline" aria-label="Subir {{ c.valor }}"{% if loop.first %} disabled{% endif %}>Subir</button>
+        <button type="submit" name="direccion" value="abajo" class="secondary outline" aria-label="Bajar {{ c.valor }}"{% if loop.last %} disabled{% endif %}>Bajar</button>
+      </form>
+      <form method="post" action="/catalogos/{{ tabla }}/{{ c.id }}/estado" class="en-linea">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="activo" value="{{ '0' if c.activo else '1' }}">
+        <button type="submit" class="secondary outline">{{ "Desactivar" if c.activo else "Activar" }}</button>
+      </form>
+      <details>
+        <summary>Renombrar</summary>
+        <form method="post" action="/catalogos/{{ tabla }}/{{ c.id }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <p class="nota">Este valor lo usan {{ item.usos }} registros; el cambio se verá en todos.</p>
+          <label>Valor <input name="valor" required maxlength="150" value="{{ c.valor }}"></label>
+          <label>Descripción <input name="descripcion" maxlength="500" value="{{ c.descripcion or '' }}"></label>
+          {% if con_periodo %}<label>Periodo (AAAA-MM) <input name="periodo" maxlength="7" value="{{ c.periodo or '' }}"></label>{% endif %}
+          <button type="submit">Guardar</button>
+        </form>
+      </details>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

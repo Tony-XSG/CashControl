@@ -31,6 +31,9 @@ class Configuracion(BaseSettings):
     SESION_INACTIVIDAD_MIN: int = Field(default=30, ge=1)
     MAX_UPLOAD_MB: int = Field(default=25, ge=1)
     ALLOWED_HOSTS: Annotated[list[str], NoDecode] = ["localhost", "127.0.0.1"]
+    # Llave Fernet para cifrar respaldos (scripts/respaldar.py). Obligatoria en producción
+    # solo para respaldar; la aplicación web no la usa.
+    RESPALDO_CLAVE: str = ""
 
     @field_validator("ALLOWED_HOSTS", mode="before")
     @classmethod
