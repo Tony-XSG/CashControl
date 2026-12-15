@@ -1,0 +1,5 @@
+{% if generales %}
+<div class="aviso-error" role="alert">
+  <ul>{% for mensaje in generales %}<li>{{ mensaje }}</li>{% endfor %}</ul>
+</div>
+{% endif %}

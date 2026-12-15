@@ -86,3 +86,9 @@ def test_aplicacion_se_niega_a_arrancar_en_produccion_sin_secret_key(tmp_path: P
     assert resultado.returncode != 0
     assert "La aplicación no puede arrancar" in resultado.stderr
     assert "SECRET_KEY: es obligatoria" in resultado.stderr
+
+
+def test_pruebas_no_dependen_del_env_local() -> None:
+    """conftest fija todas las variables: un .env local no cambia las pruebas."""
+    campos = set(Configuracion.model_fields)
+    assert campos <= set(os.environ), campos - set(os.environ)

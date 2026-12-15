@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}Contraseña temporal{% endblock %}
+{% block contenido %}
+<article class="angosto">
+  <h1>Contraseña temporal</h1>
+  <p>Usuario <strong>{{ usuario.username }}</strong> {{ accion }}. Esta contraseña se muestra una sola vez; entrégala de forma segura. Deberá cambiarla al entrar.</p>
+  <p class="temporal"><code>{{ temporal }}</code></p>
+  <p><a href="/usuarios/{{ usuario.id }}">Ir al usuario</a></p>
+</article>
+{% endblock %}

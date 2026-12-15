@@ -6,12 +6,13 @@ from sqlalchemy import DateTime, Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
+from app import reloj
 from app.db import metadata
 
 
 def ahora_utc() -> datetime:
-    """Devuelve el instante actual en UTC con zona horaria."""
-    return datetime.now(UTC)
+    """Devuelve el instante actual en UTC con zona horaria (reloj inyectable)."""
+    return reloj.ahora()
 
 
 class FechaHoraUTC(TypeDecorator[datetime]):

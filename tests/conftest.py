@@ -14,9 +14,20 @@ import pytest
 
 _DIRECTORIO_PRUEBAS = Path(tempfile.mkdtemp(prefix="cash_pruebas_"))
 
-os.environ["ENTORNO"] = "desarrollo"
-os.environ["SECRET_KEY"] = secrets.token_urlsafe(32)
-os.environ["DATABASE_URL"] = f"sqlite:///{(_DIRECTORIO_PRUEBAS / 'pruebas.db').as_posix()}"
+# Todas las variables se fijan aquí para que el archivo .env de la persona no influya.
+os.environ.update(
+    {
+        "ENTORNO": "desarrollo",
+        "SECRET_KEY": secrets.token_urlsafe(32),
+        "ALLOWED_HOSTS": "testserver,localhost,127.0.0.1",
+        "DATABASE_URL": f"sqlite:///{(_DIRECTORIO_PRUEBAS / 'pruebas.db').as_posix()}",
+        "APP_TIMEZONE": "UTC",
+        "DIAS_COMENTARIO_OBLIGATORIO": "30",
+        "DIAS_SEGUIMIENTO_MAX": "30",
+        "SESION_INACTIVIDAD_MIN": "30",
+        "MAX_UPLOAD_MB": "25",
+    }
+)
 
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
@@ -40,3 +51,88 @@ def sesion(fabrica_sesion: sessionmaker[Session]) -> Iterator[Session]:
     """Sesión sobre una base nueva; se cierra al terminar la prueba."""
     with fabrica_sesion() as s:
         yield s
+
+
+# --- Aplicación web con base aislada -------------------------------------------------
+
+PASSWORD_PRUEBA = "tesoreria-2026-cash"
+ROLES_PRUEBA = ("admin_bancos", "analista", "lectura")
+
+
+@pytest.fixture
+def web(fabrica_sesion: sessionmaker[Session]) -> Iterator["Web"]:
+    """Aplicación con base nueva, roles sembrados, un usuario por rol y reloj real."""
+    from app import reloj
+    from app.db import obtener_sesion
+    from app.main import app
+    from app.security import ratelimit
+    from app.services.usuarios_service import DatosUsuario, crear_usuario
+    from seeds.roles_permisos import sembrar_roles_permisos
+
+    with fabrica_sesion.begin() as s:
+        sembrar_roles_permisos(s)
+        for rol in ROLES_PRUEBA:
+            datos = DatosUsuario(
+                username=f"u.{rol}",
+                nombre_completo=f"Usuario {rol}",
+                email=f"{rol}@ejemplo.com",
+                password=PASSWORD_PRUEBA,
+                rol_codigo=rol,
+                debe_cambiar_password=False,
+            )
+            crear_usuario(s, datos)
+
+    def sesion_prueba() -> Iterator[Session]:
+        with fabrica_sesion() as s:
+            yield s
+
+    app.dependency_overrides[obtener_sesion] = sesion_prueba
+    ratelimit.reiniciar_todos()
+    reloj.fijar(None)
+    yield Web(app, fabrica_sesion)
+    app.dependency_overrides.clear()
+    ratelimit.reiniciar_todos()
+    reloj.fijar(None)
+
+
+class Web:
+    """Ayudas para pruebas web: clientes con sesión iniciada."""
+
+    def __init__(self, app, fabrica: sessionmaker[Session]) -> None:  # type: ignore[no-untyped-def]
+        self.app = app
+        self.fabrica = fabrica
+
+    def cliente(self, **opciones: object):  # type: ignore[no-untyped-def]
+        """Cliente de pruebas sin sesión."""
+        from fastapi.testclient import TestClient
+
+        return TestClient(self.app, follow_redirects=False, **opciones)
+
+    @staticmethod
+    def csrf_de(html: str) -> str:
+        """Extrae el token CSRF del primer campo oculto de la página."""
+        import re
+
+        coincidencia = re.search(r'name="csrf_token" value="([^"]+)"', html)
+        assert coincidencia, "La página no tiene token CSRF"
+        return coincidencia.group(1)
+
+    def login(self, cliente, username: str, password: str = PASSWORD_PRUEBA):  # type: ignore[no-untyped-def]
+        """Hace el inicio de sesión completo (GET con token previo y POST)."""
+        pagina = cliente.get("/login")
+        token = self.csrf_de(pagina.text)
+        return cliente.post(
+            "/login",
+            data={"username": username, "password": password, "csrf_token": token},
+        )
+
+    def con_sesion(self, rol: str, **opciones: object):  # type: ignore[no-untyped-def]
+        """Cliente con sesión iniciada para el usuario del rol dado."""
+        cliente = self.cliente(**opciones)
+        respuesta = self.login(cliente, f"u.{rol}")
+        assert respuesta.status_code == 303, respuesta.text
+        return cliente
+
+    def token_sesion(self, cliente) -> str:  # type: ignore[no-untyped-def]
+        """Token CSRF de la sesión del cliente, leído de Mi cuenta."""
+        return self.csrf_de(cliente.get("/cuenta").text)

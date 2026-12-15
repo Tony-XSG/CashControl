@@ -3,7 +3,7 @@
 Aplicación web interna para dar seguimiento al cash que llega a las cuentas bancarias.
 Hecha con Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Jinja2, HTMX y Pico.css.
 
-Estado actual: **Fase 1** (modelo de datos, migraciones y semillas). La aplicación web solo expone `/salud`.
+Estado actual: **Fase 2** (autenticación, seguridad y usuarios). Ya puedes iniciar sesión, gestionar usuarios y ver Mi cuenta.
 
 ## Requisitos
 
@@ -73,7 +73,20 @@ bash (macOS o Linux):
 .venv/bin/python -m uvicorn app.main:app --reload
 ```
 
-Abre http://127.0.0.1:8000/salud y debes ver `{"estado":"ok"}`.
+Abre http://127.0.0.1:8000/salud y debes ver `{"estado":"ok"}`. Para entrar al sistema abre
+http://127.0.0.1:8000/login con el administrador que creaste con `scripts.crear_admin`.
+
+## Usuarios y seguridad
+
+- Tres roles: administrador de bancos, analista y lectura. Cada ruta verifica permisos, no nombres
+  de rol (matriz de B9 en `seeds/roles_permisos.py`).
+- El administrador crea usuarios en **Usuarios > Nuevo usuario**. El sistema genera una contraseña
+  temporal que se muestra una sola vez; el usuario debe cambiarla al entrar.
+- Crear, activar o desactivar usuarios y restablecer contraseñas pide volver a escribir tu contraseña.
+- Tras 5 contraseñas incorrectas la cuenta se bloquea 15 minutos. La sesión caduca tras 30 minutos
+  sin uso (`SESION_INACTIVIDAD_MIN`) y siempre a las 12 horas.
+- En **Mi cuenta** ves tus sesiones activas y puedes cerrarlas.
+- No hay recuperación de contraseña: el administrador la restablece.
 
 ## Pruebas y calidad
 

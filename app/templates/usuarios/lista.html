@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios{% endblock %}
+{% block contenido %}
+<h1>Usuarios</h1>
+<p><a href="/usuarios/nuevo" role="button">Nuevo usuario</a></p>
+<div class="tabla">
+<table>
+  <thead><tr><th>Usuario</th><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Último ingreso (UTC)</th></tr></thead>
+  <tbody>
+  {% for u in usuarios %}
+  <tr>
+    <td><a href="/usuarios/{{ u.id }}">{{ u.username }}</a></td>
+    <td>{{ u.nombre_completo }}</td>
+    <td>{{ u.email }}</td>
+    <td>{{ u.rol.nombre }}</td>
+    <td>{% if u.activo %}Activo{% else %}Inactivo{% endif %}</td>
+    <td>{{ u.ultimo_login_en.strftime("%Y-%m-%d %H:%M") if u.ultimo_login_en else "" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

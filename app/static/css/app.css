@@ -1,0 +1,30 @@
+/* Estilos propios: una tipografía del sistema, paleta neutra, color solo para estados (B12). */
+:root {
+  --pico-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --pico-font-size: 15px;
+  --pico-primary: #2f5d8a;
+  --pico-primary-background: #2f5d8a;
+  --pico-primary-hover-background: #244a6e;
+  --color-aplicado: #1f7a3a;
+  --color-sin-aplicar: #a15c00;
+  --color-sin-asignar: #b42318;
+}
+
+html { font-size: 15px; }
+*, *::before, *::after { transition: none !important; animation: none !important; }
+
+.barra { border-bottom: 1px solid #d0d5dd; margin-bottom: 1rem; }
+.en-linea { display: inline; margin: 0; }
+.en-linea button { margin: 0; padding: 0.25rem 0.75rem; }
+.angosto { max-width: 32rem; margin-inline: auto; }
+
+.aviso-error { color: var(--color-sin-asignar); border-left: 4px solid var(--color-sin-asignar); padding-left: 0.75rem; }
+.aviso-ok { color: var(--color-aplicado); border-left: 4px solid var(--color-aplicado); padding-left: 0.75rem; }
+.error-campo { color: var(--color-sin-asignar); display: block; margin-top: -0.5rem; margin-bottom: 0.75rem; }
+
+.tabla { overflow: auto; max-height: 70vh; }
+.tabla thead th { position: sticky; top: 0; background: var(--pico-background-color); }
+
+.temporal code { font-size: 1.4rem; letter-spacing: 0.1em; user-select: all; }
+
+:focus-visible { outline: 3px solid var(--pico-primary); outline-offset: 2px; }

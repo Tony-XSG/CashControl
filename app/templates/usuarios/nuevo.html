@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Nuevo usuario{% endblock %}
+{% block contenido %}
+<article class="angosto">
+  <h1>Nuevo usuario</h1>
+  <p>El sistema genera una contraseña temporal y la muestra una sola vez.</p>
+  {% include "_parciales/errores_generales.html" %}
+  <form method="post" action="/usuarios/nuevo" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% for campo, etiqueta, maximo in [("username", "Usuario (a-z, 0-9, punto, guion o _)", 50), ("nombre_completo", "Nombre completo", 120), ("email", "Correo", 254)] %}
+    <label for="{{ campo }}">{{ etiqueta }}</label>
+    <input id="{{ campo }}" name="{{ campo }}" maxlength="{{ maximo }}" required value="{{ v.get(campo, '') }}"{% if errores.get(campo) %} aria-invalid="true"{% endif %}>
+    {% if errores.get(campo) %}<small class="error-campo">{{ errores.get(campo) }}</small>{% endif %}
+    {% endfor %}
+    <label for="rol">Rol</label>
+    <select id="rol" name="rol" required>
+      {% for r in roles %}<option value="{{ r.codigo }}"{% if v.get("rol") == r.codigo %} selected{% endif %}>{{ r.nombre }}</option>{% endfor %}
+    </select>
+    <label for="mi_password">Tu contraseña (para confirmar)</label>
+    <input id="mi_password" name="mi_password" type="password" maxlength="256" required autocomplete="current-password">
+    <button type="submit">Crear usuario</button>
+  </form>
+</article>
+{% endblock %}

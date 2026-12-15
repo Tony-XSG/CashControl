@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Usuario {{ usuario.username }}{% endblock %}
+{% block contenido %}
+<h1>Usuario {{ usuario.username }}</h1>
+{% if request.query_params.get("guardado") %}<p class="aviso-ok" role="status">Cambios guardados.</p>{% endif %}
+{% if request.query_params.get("sesiones") %}<p class="aviso-ok" role="status">Se cerraron sus sesiones.</p>{% endif %}
+{% include "_parciales/errores_generales.html" %}
+<div class="grid">
+<article>
+  <h2>Datos</h2>
+  <form method="post" action="/usuarios/{{ usuario.id }}" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="nombre_completo">Nombre completo</label>
+    <input id="nombre_completo" name="nombre_completo" maxlength="120" required value="{{ usuario.nombre_completo }}"{% if errores.get("nombre_completo") %} aria-invalid="true"{% endif %}>
+    {% if errores.get("nombre_completo") %}<small class="error-campo">{{ errores.get("nombre_completo") }}</small>{% endif %}
+    <label for="email">Correo</label>
+    <input id="email" name="email" maxlength="254" required value="{{ usuario.email }}"{% if errores.get("email") %} aria-invalid="true"{% endif %}>
+    {% if errores.get("email") %}<small class="error-campo">{{ errores.get("email") }}</small>{% endif %}
+    <label for="rol">Rol</label>
+    <select id="rol" name="rol">
+      {% for r in roles %}<option value="{{ r.codigo }}"{% if r.id == usuario.rol_id %} selected{% endif %}>{{ r.nombre }}</option>{% endfor %}
+    </select>
+    <button type="submit">Guardar</button>
+  </form>
+</article>
+<article>
+  <h2>Acciones</h2>
+  <p>Estado: <strong>{% if usuario.activo %}Activo{% else %}Inactivo{% endif %}</strong></p>
+  <form method="post" action="/usuarios/{{ usuario.id }}/estado" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="pw_estado">Tu contraseña (para confirmar)</label>
+    <input id="pw_estado" name="mi_password" type="password" maxlength="256" required autocomplete="current-password">
+    <button type="submit" class="{% if usuario.activo %}contrast{% endif %}">{% if usuario.activo %}Desactivar usuario{% else %}Activar usuario{% endif %}</button>
+  </form>
+  <form method="post" action="/usuarios/{{ usuario.id }}/password" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="pw_reset">Tu contraseña (para confirmar)</label>
+    <input id="pw_reset" name="mi_password" type="password" maxlength="256" required autocomplete="current-password">
+    <button type="submit" class="secondary">Restablecer contraseña</button>
+  </form>
+  <form method="post" action="/usuarios/{{ usuario.id }}/sesiones">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button type="submit" class="secondary outline">Cerrar todas sus sesiones</button>
+  </form>
+</article>
+</div>
+<p><a href="/usuarios">Volver a usuarios</a></p>
+{% endblock %}

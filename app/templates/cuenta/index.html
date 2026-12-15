@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Mi cuenta{% endblock %}
+{% block contenido %}
+<h1>Mi cuenta</h1>
+{% if request.query_params.get("cambiada") %}<p class="aviso-ok" role="status">Tu contraseña se cambió y se cerraron tus otras sesiones.</p>{% endif %}
+<p><strong>{{ ctx.usuario.nombre_completo }}</strong> · {{ ctx.usuario.username }} · {{ ctx.usuario.email }} · {{ ctx.usuario.rol.nombre }}</p>
+<p><a href="/cuenta/password">Cambiar contraseña</a></p>
+<h2>Sesiones activas</h2>
+<div class="tabla">
+<table>
+  <thead><tr><th>IP</th><th>Navegador</th><th>Último uso (UTC)</th><th></th></tr></thead>
+  <tbody>
+  {% for s in sesiones %}
+  <tr>
+    <td>{{ s.ip or "" }}</td>
+    <td>{{ s.user_agent or "" }}</td>
+    <td>{{ s.ultimo_uso_en.strftime("%Y-%m-%d %H:%M") }}{% if s.id == ctx.sesion.id %} (esta sesión){% endif %}</td>
+    <td>
+      <form method="post" action="/cuenta/sesiones/{{ s.id }}/cerrar" class="en-linea">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button type="submit" class="secondary outline">Cerrar</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

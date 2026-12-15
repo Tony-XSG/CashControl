@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block contenido %}
+<article class="angosto">
+  <h1>{{ codigo }} · {{ titulo }}</h1>
+  {% if detalle %}<p>{{ detalle }}</p>{% endif %}
+  <p><a href="/">Volver al inicio</a></p>
+</article>
+{% endblock %}

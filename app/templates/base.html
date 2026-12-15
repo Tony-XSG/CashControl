@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true}'>
+  <title>{% block titulo %}Seguimiento de Cash{% endblock %} · Bancos</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='vendor/pico.min.css').path }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}">
+  <script src="{{ url_for('static', path='vendor/htmx.min.js').path }}" defer></script>
+</head>
+<body hx-headers='{{ {"X-CSRF-Token": csrf} | tojson }}'>
+  <header class="barra">
+    <nav class="container-fluid">
+      <ul><li><strong>Seguimiento de Cash</strong></li></ul>
+      {% if ctx %}
+      <ul>
+        {% for texto, ruta in enlaces %}
+        <li><a href="{{ ruta }}"{% if ruta == ruta_actual %} aria-current="page"{% endif %}>{{ texto }}</a></li>
+        {% endfor %}
+        <li>
+          <form method="post" action="/logout" class="en-linea">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button type="submit" class="secondary outline">Salir ({{ ctx.usuario.username }})</button>
+          </form>
+        </li>
+      </ul>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="container">
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

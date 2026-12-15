@@ -2,6 +2,20 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.3.0] - 2026-12-15 — Fase 2: autenticación, seguridad y usuarios
+
+### Agregado
+- Inicio de sesión con mensaje único, hash falso para igualar tiempos, bloqueo de 15 minutos tras 5 fallos y límite de 10 intentos por minuto por IP.
+- Sesiones en la tabla `sesiones` (solo el SHA-256 del token), cookie `sid` HttpOnly, SameSite Strict y Secure en producción, 30 minutos de inactividad y 12 horas de vigencia absoluta.
+- Token CSRF por sesión (encabezado `X-CSRF-Token` o campo oculto) y token previo para el formulario de inicio de sesión.
+- Decorador `requiere_permiso` con la matriz de B9; al arrancar se verifica que toda ruta declare permiso (denegar por defecto).
+- Encabezados de seguridad (CSP, nosniff, Referrer-Policy, Permissions-Policy, HSTS en producción, no-store), TrustedHostMiddleware y límite general de 120 peticiones por minuto por IP.
+- Pantallas: inicio de sesión, cambio de contraseña obligatorio, Mi cuenta (sesiones activas), Usuarios (alta con contraseña temporal, edición, activar o desactivar, restablecer contraseña y cerrar sesiones) y páginas de error 403, 404 y 500.
+- Confirmación con la contraseña propia para crear, activar o desactivar usuarios y restablecer contraseñas.
+- Auditoría de LOGIN_OK, LOGIN_FAIL, LOGOUT, PASSWORD_CAMBIO, USUARIO_* y ACCESO_DENEGADO.
+- Reloj inyectable (`app/reloj.py`) y logs a la salida estándar (`app/logs.py`).
+- Pruebas P18 (matriz de permisos por ruta y rol) y P19 (sesión, bloqueo, CSRF, encabezados, HTML sin código en línea).
+
 ## [0.2.0] - 2026-12-14 — Fase 1: modelo de datos, migraciones y semillas
 
 ### Agregado
