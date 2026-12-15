@@ -16,9 +16,10 @@ from app import __version__
 from app.config import obtener_configuracion
 from app.logs import configurar_logs
 from app.plantillas import render
-from app.routers import auth, cuenta, registros, tablero, usuarios
+from app.routers import auth, cargas, cuenta, registros, tablero, usuarios
 from app.security import ratelimit
 from app.security.headers import crear_middleware_encabezados
+from app.security.limites import LimiteCuerpo
 from app.security.permisos import (
     RUTA_CAMBIO_PASSWORD,
     CambioPasswordPendiente,
@@ -35,6 +36,7 @@ TITULOS_ERROR = {
     403: "Acceso denegado",
     404: "Página no encontrada",
     405: "Método no permitido",
+    413: "Archivo demasiado grande",
     429: "Demasiadas peticiones",
     500: "Error interno",
 }
@@ -80,8 +82,12 @@ def registrar_manejadores(aplicacion: FastAPI) -> None:
         return _pagina_error(request, 500, f"Código de error: {codigo}")
 
 
-def registrar_middlewares(aplicacion: FastAPI, es_produccion: bool, hosts: list[str]) -> None:
-    """Límite general por IP, encabezados de seguridad y hosts permitidos. Sin CORS."""
+def registrar_middlewares(
+    aplicacion: FastAPI, es_produccion: bool, hosts: list[str], maximo_bytes: int
+) -> None:
+    """Tamaño del cuerpo, límite general por IP, encabezados de seguridad y hosts permitidos.
+    Sin CORS."""
+    aplicacion.add_middleware(LimiteCuerpo, maximo_bytes=maximo_bytes)
 
     @aplicacion.middleware("http")
     async def limite_general(request: Request, siguiente):  # type: ignore[no-untyped-def]
@@ -116,10 +122,15 @@ def crear_aplicacion() -> FastAPI:
         """Indica que la aplicación está en marcha."""
         return {"estado": "ok"}
 
-    for modulo in (auth, tablero, registros, cuenta, usuarios):
+    for modulo in (auth, tablero, registros, cargas, cuenta, usuarios):
         aplicacion.include_router(modulo.router)
     registrar_manejadores(aplicacion)
-    registrar_middlewares(aplicacion, configuracion.es_produccion, configuracion.ALLOWED_HOSTS)
+    registrar_middlewares(
+        aplicacion,
+        configuracion.es_produccion,
+        configuracion.ALLOWED_HOSTS,
+        configuracion.MAX_UPLOAD_MB * 1024 * 1024,
+    )
     verificar_rutas(aplicacion)
     return aplicacion
 

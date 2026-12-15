@@ -2,6 +2,23 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.5.0] - 2026-12-15 — Fase 4: carga histórica
+
+### Agregado
+- `app/importers/excel_lector.py`: validación de archivos subidos (B10.8: 25 MB, solo .xlsx, firma ZIP, `[Content_Types].xml`, sin macros, 200 MB descomprimido, 2000 entradas, 200 000 filas) y detección de encabezados con alias.
+- `app/importers/limpieza.py`: limpieza de B11.1 (textos, importes con Decimal, fechas, identificadores, Account, Prima, Account Type, Por Confirmar y sin comprobante).
+- `app/importers/dedupe.py`: hash_clave con ocurrencias y coincidencias exactas, flexibles y de eliminados (B11.2).
+- `app/importers/historica.py`: reconstrucción de movimientos con Separación de cuentas, descuadres con `requiere_revision`, catálogos desconocidos, comentarios y confirmaciones (B11.3).
+- `app/services/cargas_service.py`: vista previa, confirmación por lotes de 1000 en una sola transacción, cancelación, caducidad de 30 minutos, bloqueo en la tabla `bloqueos`, modo reemplazar con respaldo, contraseña y palabra REEMPLAZAR, y reporte CSV de rechazos.
+- `app/exporters/excel_cc.py`: exportación con las 34 columnas de la hoja CC y protección contra fórmulas; se usa para el respaldo.
+- Pantalla Cargas con las pestañas Histórica e Historial de cargas.
+- Límite del tamaño del cuerpo de las peticiones (413).
+- `scripts/generar_fixtures.py`: genera la guía anonimizada de pruebas.
+- Pruebas P02, P03, P04, P05, P06, P14, P20 y la exportación de P21, más pruebas de limpieza, bloqueo, caducidad y pantalla.
+
+### Cambiado
+- El historial de un movimiento y su «Última modificación» solo toman auditoría posterior a su creación.
+
 ## [0.4.0] - 2026-12-15 — Fase 3: cálculos, consulta de registros y panel de detalle
 
 ### Agregado

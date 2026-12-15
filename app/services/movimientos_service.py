@@ -136,7 +136,7 @@ def _subconsultas() -> tuple[Any, Any, Any]:
     )
     auditoria = (
         select(func.max(Auditoria.id))
-        .where(Auditoria.movimiento_id == M.id)
+        .where(Auditoria.movimiento_id == M.id, Auditoria.ocurrido_en >= M.creado_en)
         .correlate(M)
         .scalar_subquery()
     )
@@ -355,11 +355,18 @@ def partes_del_movimiento(db: Session, movimiento_id: int) -> list[Asignacion]:
     return list(db.scalars(consulta))
 
 
-def historial(db: Session, movimiento_id: int) -> list[Auditoria]:
-    """Historial del movimiento (quién, qué, cuándo, antes y después). Sin IP."""
+def historial(db: Session, movimiento: Movimiento) -> list[Auditoria]:
+    """Historial del movimiento (quién, qué, cuándo, antes y después). Sin IP.
+
+    Solo filas posteriores a la creación del movimiento: tras reemplazar el histórico un id
+    puede repetirse en SQLite y la auditoría anterior no debe mezclarse.
+    """
     consulta = (
         select(Auditoria)
-        .where(Auditoria.movimiento_id == movimiento_id)
+        .where(
+            Auditoria.movimiento_id == movimiento.id,
+            Auditoria.ocurrido_en >= movimiento.creado_en,
+        )
         .order_by(Auditoria.ocurrido_en.desc(), Auditoria.id.desc())
     )
     return list(db.scalars(consulta))
@@ -408,7 +415,8 @@ def actividad_reciente(
     """Últimos cambios sobre movimientos (de un usuario o de todos). Sin IP."""
     primera = (
         select(func.min(A.id))
-        .where(A.movimiento_id == Auditoria.movimiento_id)
+        .join(M, M.id == A.movimiento_id)
+        .where(A.movimiento_id == Auditoria.movimiento_id, M.creado_en <= Auditoria.ocurrido_en)
         .correlate(Auditoria)
         .scalar_subquery()
     )
@@ -421,3 +429,16 @@ def actividad_reciente(
     if usuario_id is not None:
         consulta = consulta.where(Auditoria.usuario_id == usuario_id)
     return [Actividad(auditoria=aud, asignacion_id=asig) for aud, asig in db.execute(consulta)]
+
+
+def iterar_filas(db: Session, f: Filtros, p: Parametros, limite: int | None = None):  # type: ignore[no-untyped-def]
+    """Todas las filas que cumplen los filtros, en orden de movimiento y parte (exportación)."""
+    consulta, _ = _base(_COLUMNAS)
+    condiciones = _condiciones(f, p)
+    if condiciones:
+        consulta = consulta.where(and_(*condiciones))
+    consulta = consulta.order_by(M.id, A.orden)
+    if limite is not None:
+        consulta = consulta.limit(limite)
+    for renglon in db.execute(consulta.execution_options(yield_per=1000)):
+        yield _fila(renglon, p)

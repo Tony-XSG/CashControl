@@ -1,0 +1,7 @@
+<nav class="pestanas" aria-label="Tipos de carga">
+  <ul>
+    {% for clave, titulo in (("diaria", "Diaria"), ("historica", "Histórica"), ("historial", "Historial de cargas")) %}
+    <li><a href="/cargas?pestana={{ clave }}"{% if pestana == clave %} aria-current="page"{% endif %}>{{ titulo }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>

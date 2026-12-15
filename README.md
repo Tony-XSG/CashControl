@@ -3,8 +3,9 @@
 Aplicación web interna para dar seguimiento al cash que llega a las cuentas bancarias.
 Hecha con Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Jinja2, HTMX y Pico.css.
 
-Estado actual: **Fase 3** (cálculos, consulta de registros y panel de detalle). Ya puedes iniciar sesión,
-gestionar usuarios, ver el Tablero y consultar Registros con todos los campos calculados (solo lectura).
+Estado actual: **Fase 4** (carga histórica). Ya puedes iniciar sesión, gestionar usuarios, ver el
+Tablero, consultar Registros con todos los campos calculados y cargar el histórico desde un Excel
+con el formato de la hoja CC.
 
 ## Requisitos
 
@@ -121,6 +122,44 @@ Crea 2000 asignaciones inventadas (unos 1800 movimientos, algunos divididos en 2
 `hash_clave` que empieza por `DEMO-`. `--reemplazar` borra antes los datos demo; nunca toca otros
 registros.
 
+## Carga histórica
+
+Menú **Cargas > Histórica** (solo administrador, permiso `cargas.historica`):
+
+1. Elige el archivo `.xlsx` (hoja CC o la primera hoja; máximo 25 MB, sin macros) y el modo:
+   - **Agregar**: no borra nada y omite lo que ya existe (coincidencia exacta o flexible de B11.2).
+   - **Reemplazar**: borra movimientos, asignaciones y comentarios y carga el archivo. Antes guarda
+     un respaldo completo en `data/respaldos/AAAAMMDD_HHMMSS.xlsx`; si el respaldo falla, no se
+     borra nada. Pide tu contraseña y escribir la palabra `REEMPLAZAR`. La auditoría nunca se borra.
+2. Revisa la vista previa: filas leídas y rechazadas, nuevos, omitidos, separaciones, descuadres
+   y valores de catálogo desconocidos. No se guarda nada todavía y caduca a los 30 minutos.
+3. Confirma o cancela. La casilla **Crear valores nuevos en los catálogos** (apagada por defecto)
+   agrega los valores de LoB, referencia adicional o Comentarios_ que no existan; si no la marcas,
+   esas filas se importan con ese campo vacío.
+
+**Historial de cargas** muestra todas las cargas y permite descargar en CSV sus rechazos y avisos.
+Solo puede confirmarse una carga a la vez (tabla `bloqueos`, 10 minutos).
+
+### Guía anonimizada para pruebas
+
+Las pruebas P02 a P05 y P21 usan `tests/fixtures/guia_anonima.xlsx`, que se genera en tu equipo a
+partir de la guía real. Reemplaza asegurados, referencias, descripciones, textos, cuentas, pólizas,
+TRC, comentarios, asuntos y nombres de responsables por valores inventados y verifica que no quede
+ningún nombre, cuenta ni póliza original. Solo imprime conteos.
+
+PowerShell (Windows):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.generar_fixtures --archivo ..\GuiaProcesoBancos.xlsx
+```
+
+bash (macOS o Linux):
+```bash
+.venv/bin/python -m scripts.generar_fixtures --archivo ../GuiaProcesoBancos.xlsx
+```
+
+Sin `--archivo` busca `referencia/GuiaProcesoBancos.xlsx`. Si el archivo no existe, esas pruebas
+aparecen como omitidas.
+
 ## Pruebas y calidad
 
 PowerShell (Windows):
@@ -138,8 +177,8 @@ bash (macOS o Linux):
 ```
 
 La prueba de rendimiento P25 (100 000 asignaciones) tarda unos segundos. Para omitirla agrega
-`-m "not rendimiento"` a pytest. P02 aparece como omitida hasta que exista
-`tests/fixtures/guia_anonima.xlsx` (fase de carga histórica).
+`-m "not rendimiento"` a pytest. P02 a P05 y la reimportación de P21 aparecen como omitidas hasta
+que generes `tests/fixtures/guia_anonima.xlsx`.
 
 ## Base de datos, semillas y primer administrador
 

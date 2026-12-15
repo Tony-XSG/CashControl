@@ -199,7 +199,7 @@ def panel(
         "fila": fila,
         "pestana": pestana,
         "partes": movimientos_service.partes_del_movimiento(db, movimiento_id),
-        "historial": movimientos_service.historial(db, movimiento_id)
+        "historial": movimientos_service.historial(db, fila.movimiento)
         if pestana == "historial"
         else [],
     }

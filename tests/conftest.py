@@ -37,6 +37,16 @@ from app.db import crear_motor, metadata  # noqa: E402
 # TODO fase 2: opción --db=postgres con docker-compose.pruebas.yml (B4.15).
 
 
+@pytest.fixture(autouse=True)
+def directorio_datos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """data/ temporal por prueba: temporales de cargas y respaldos nunca van al proyecto."""
+    from app.importers import excel_lector
+
+    ruta = tmp_path / "data"
+    monkeypatch.setattr(excel_lector, "DIRECTORIO_DATOS", ruta)
+    return ruta
+
+
 @pytest.fixture
 def fabrica_sesion(tmp_path: Path) -> Iterator[sessionmaker[Session]]:
     """Base SQLite nueva con todas las tablas, aislada por prueba."""

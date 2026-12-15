@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block titulo %}Carga {{ carga.id }}{% endblock %}
+{% block contenido %}
+<p><a href="/cargas?pestana=historial">Volver al historial de cargas</a></p>
+<h1>Carga histórica {{ carga.id }}{% if carga.modo %} · modo {{ carga.modo }}{% endif %}</h1>
+<p>Archivo: <strong>{{ carga.nombre_archivo }}</strong> · estado: <strong>{{ carga.estado }}</strong> · creada {{ carga.creado_en | hora_local }}{% if carga.confirmada_en %} · confirmada {{ carga.confirmada_en | hora_local }}{% endif %}</p>
+{% include "_parciales/errores_generales.html" %}
+
+<h2>Resumen</h2>
+<dl class="datos">
+  <dt>Filas leídas</dt><dd>{{ carga.filas_leidas }}</dd>
+  <dt>Filas rechazadas</dt><dd>{{ carga.filas_rechazadas }}</dd>
+  <dt>Omitidos por coincidencia exacta</dt><dd>{{ carga.movs_omitidos_exactos }}</dd>
+  <dt>Omitidos por coincidencia flexible</dt><dd>{{ carga.movs_omitidos_flexibles }}</dd>
+  <dt>Omitidos por eliminados</dt><dd>{{ carga.movs_omitidos_eliminados }}</dd>
+  <dt>Movimientos nuevos</dt><dd>{{ carga.movs_nuevos }}</dd>
+  <dt>Asignaciones nuevas</dt><dd>{{ carga.asignaciones_creadas }}</dd>
+  {% if plan %}
+  <dt>Suma de montos nuevos</dt><dd class="numero">{{ plan.suma_nuevos | monto }}</dd>
+  <dt>Rango de fechas</dt><dd>{% if plan.rango_fechas %}{{ plan.rango_fechas[0].isoformat() }} a {{ plan.rango_fechas[1].isoformat() }}{% endif %}</dd>
+  <dt>Movimientos con separación</dt><dd>{{ plan.con_separacion }}</dd>
+  <dt>Descuadres</dt><dd>{{ plan.descuadres }}</dd>
+  <dt>Valores de catálogo desconocidos</dt><dd>{{ plan.desconocidos | length }}</dd>
+  {% endif %}
+  <dt>Avisos</dt><dd>{{ carga.avisos }}</dd>
+</dl>
+{% if carga.filas_rechazadas or carga.avisos %}
+<p><a href="/cargas/{{ carga.id }}/rechazos.csv">Descargar rechazos y avisos (CSV)</a></p>
+{% endif %}
+{% if carga.movs_omitidos_flexibles %}
+<p class="aviso-error">Hay {{ carga.movs_omitidos_flexibles }} coincidencias flexibles: tienen la misma fecha, cuenta y monto con otra referencia. Si son muchas, revisa las columnas del archivo.</p>
+{% endif %}
+
+{% if carga.estado == "previa" and plan %}
+{% if plan.desconocidos %}
+<h2>Valores de catálogo desconocidos</h2>
+<p>Se importan con ese campo vacío, salvo que marques «Crear valores nuevos en los catálogos».</p>
+<ul>
+  {% for (catalogo, valor), veces in plan.desconocidos.items() %}<li>{{ catalogo }}: {{ valor }} ({{ veces }} filas)</li>{% endfor %}
+</ul>
+{% endif %}
+
+<h2>Primeros movimientos nuevos</h2>
+<div class="tabla">
+<table>
+  <thead><tr><th>Fila</th><th>Post Date</th><th>Account</th><th>Reference</th><th>Partes</th><th>Monto original</th><th>Revisión</th></tr></thead>
+  <tbody>
+  {% for m in nuevos %}
+  <tr>
+    <td>{{ m.primera.fila }}</td>
+    <td>{{ m.primera.post_date.isoformat() }}</td>
+    <td>{{ m.primera.account if m.primera.account is not none else "" }}</td>
+    <td>{{ m.primera.reference or "" }}</td>
+    <td>{{ m.filas | length }}</td>
+    <td class="numero">{{ m.monto_original_centavos | monto }}</td>
+    <td>{{ m.nota_revision or "" }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7">No hay movimientos nuevos.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<form method="post" action="/cargas/{{ carga.id }}/confirmar" autocomplete="off" class="angosto">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label><input type="checkbox" name="crear_valores" value="1"> Crear valores nuevos en los catálogos</label>
+  {% if carga.modo == "reemplazar" %}
+  <p class="aviso-error">Reemplazar borra todos los movimientos, asignaciones y comentarios actuales. Antes se guarda un respaldo en data/respaldos. La auditoría no se borra.</p>
+  <label for="palabra">Escribe {{ palabra }} para confirmar</label>
+  <input id="palabra" name="palabra" maxlength="20" required>
+  <label for="mi_password">Tu contraseña</label>
+  <input id="mi_password" name="mi_password" type="password" maxlength="256" required autocomplete="current-password">
+  {% endif %}
+  <button type="submit">Confirmar carga</button>
+</form>
+<form method="post" action="/cargas/{{ carga.id }}/cancelar" class="angosto">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <button type="submit" class="secondary outline">Cancelar</button>
+</form>
+{% elif carga.estado == "previa" %}
+<p>La vista previa ya no está disponible{% if caducada %} (caducó a los 30 minutos){% endif %}. Sube el archivo otra vez.</p>
+{% endif %}
+
+{% if incidencias %}
+<h2>Primeras incidencias</h2>
+<ul>
+  {% for i in incidencias %}<li>{% if i.fila_archivo %}Fila {{ i.fila_archivo }}: {% endif %}{% if i.campo %}{{ i.campo }}: {% endif %}{{ i.motivo }} ({{ i.gravedad }})</li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

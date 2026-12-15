@@ -292,6 +292,8 @@ def test_html_sin_scripts_ni_estilos_en_linea(web) -> None:
     paginas.append(admin.get(f"/registros/{asignacion_id}").text)
     paginas.append(admin.get(f"/registros/{asignacion_id}?pestana=historial").text)
     paginas.append(admin.get(f"/registros/{asignacion_id}", headers={"HX-Request": "true"}).text)
+    for pestana in ("historica", "diaria", "historial"):
+        paginas.append(admin.get(f"/cargas?pestana={pestana}").text)
     for html in paginas:
         for patron in PATRONES_EN_LINEA:
             assert not patron.search(html), patron.pattern

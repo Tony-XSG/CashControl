@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block titulo %}Cargas{% endblock %}
+{% block contenido %}
+<h1>Cargas</h1>
+{% include "cargas/_pestanas.html" %}
+{% include "_parciales/errores_generales.html" %}
+{% if pestana == "historica" %}
+<article class="angosto">
+  <h2>Carga histórica</h2>
+  <p>Sube un Excel con el formato de la hoja CC (todas las columnas). Primero verás una vista previa; no se guarda nada hasta que confirmes. La vista previa caduca en 30 minutos.</p>
+  <form method="post" action="/cargas/historica" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="archivo">Archivo .xlsx (máximo {{ max_mb }} MB)</label>
+    <input id="archivo" name="archivo" type="file" accept=".xlsx" required>
+    <fieldset>
+      <legend>Modo</legend>
+      <label><input type="radio" name="modo" value="agregar" checked> Agregar: no borra nada y omite lo que ya existe</label>
+      <label><input type="radio" name="modo" value="reemplazar"> Reemplazar: borra movimientos, asignaciones y comentarios y carga el archivo (hace un respaldo antes)</label>
+    </fieldset>
+    <button type="submit">Ver vista previa</button>
+  </form>
+</article>
+{% elif pestana == "diaria" %}
+<p>La carga diaria estará disponible en la siguiente fase.</p>
+{% else %}
+<div class="tabla">
+<table>
+  <thead><tr><th>ID</th><th>Fecha</th><th>Tipo</th><th>Modo</th><th>Estado</th><th>Archivo</th><th>Leídas</th><th>Rechazadas</th><th>Nuevos</th><th>Omitidos</th><th>Asignaciones</th><th>Avisos</th></tr></thead>
+  <tbody>
+  {% for c in cargas %}
+  <tr>
+    <td><a href="/cargas/{{ c.id }}">{{ c.id }}</a></td>
+    <td>{{ c.creado_en | hora_local }}</td>
+    <td>{{ c.tipo }}</td>
+    <td>{{ c.modo or "" }}</td>
+    <td>{{ c.estado }}</td>
+    <td>{{ c.nombre_archivo }}</td>
+    <td>{{ c.filas_leidas }}</td>
+    <td>{{ c.filas_rechazadas }}</td>
+    <td>{{ c.movs_nuevos }}</td>
+    <td>{{ c.movs_omitidos_exactos + c.movs_omitidos_flexibles + c.movs_omitidos_eliminados }}</td>
+    <td>{{ c.asignaciones_creadas }}</td>
+    <td>{% if c.filas_rechazadas or c.avisos %}<a href="/cargas/{{ c.id }}/rechazos.csv">CSV ({{ c.avisos }})</a>{% else %}0{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="12">Todavía no hay cargas.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}
