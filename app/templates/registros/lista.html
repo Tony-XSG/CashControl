@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block titulo %}Registros{% endblock %}
+{% block contenido %}
+<h1>Registros</h1>
+<form method="get" action="/registros" class="filtros" role="search">
+  <div class="grid-filtros">
+    <label>Buscar
+      <input type="search" name="q" value="{{ f.texto or '' }}" maxlength="200" placeholder="Reference, insured, cuenta, descripción, póliza o correo">
+    </label>
+    <label>Post Date desde<input type="date" name="desde" value="{{ f.desde.isoformat() if f.desde else '' }}"></label>
+    <label>Post Date hasta<input type="date" name="hasta" value="{{ f.hasta.isoformat() if f.hasta else '' }}"></label>
+    <label>Account<input type="number" name="account" min="0" max="9999" value="{{ f.account if f.account is not none else '' }}"></label>
+    <label>LoB
+      <select name="lob" multiple size="4">
+        {% for l in lobs %}<option value="{{ l.id }}"{% if l.id in f.lob_ids %} selected{% endif %}>{{ l.valor }}{% if not l.activo %} (inactivo){% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Prima
+      <select name="prima">
+        <option value="">Todas</option>
+        {% for v, t in (("Prima", "Prima"), ("No Prima", "No Prima"), ("vacio", "Vacío")) %}<option value="{{ v }}"{% if f.prima == v %} selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Estado
+      <select name="estado">
+        <option value="">Todos</option>
+        {% for e in estados %}<option{% if f.estado == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Banding
+      <select name="banding">
+        <option value="">Todos</option>
+        {% for b in bandas %}<option{% if f.banding == b %} selected{% endif %}>{{ b }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Comentario obligatorio
+      <select name="obligatorio">
+        <option value="">Todos</option>
+        {% for v in ("SI", "NO", "NA") %}<option{% if f.obligatorio == v %} selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">Todos</option>
+        {% for s in statuses %}<option value="{{ s.id }}"{% if f.status_id == s.id %} selected{% endif %}>{{ s.valor }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Owner
+      <select name="owner">
+        <option value="">Todos</option>
+        {% for o in owners %}<option value="{{ o.id }}"{% if f.owner_id == o.id %} selected{% endif %}>{{ o.valor }}</option>{% endfor %}
+      </select>
+    </label>
+    {% for nombre, titulo, valor in (("confirmado", "Confirmado", f.confirmado), ("por_confirmar", "Por confirmar", f.por_confirmar), ("requiere_revision", "Requiere revisión", f.requiere_revision)) %}
+    <label>{{ titulo }}
+      <select name="{{ nombre }}">
+        <option value="">Todos</option>
+        <option value="si"{% if valor is true %} selected{% endif %}>Sí</option>
+        <option value="no"{% if valor is false %} selected{% endif %}>No</option>
+      </select>
+    </label>
+    {% endfor %}
+  </div>
+  <fieldset class="casillas">
+    <label><input type="checkbox" name="sin_comentario" value="1"{% if f.sin_comentario %} checked{% endif %}> Sin comentario</label>
+    <label><input type="checkbox" name="seguimiento_vencido" value="1"{% if f.seguimiento_vencido %} checked{% endif %}> Seguimiento vencido</label>
+    {% if puede_eliminados %}<label><input type="checkbox" name="eliminados" value="1"{% if f.mostrar_eliminados %} checked{% endif %}> Mostrar eliminados</label>{% endif %}
+  </fieldset>
+  <details>
+    <summary>Columnas</summary>
+    <fieldset class="casillas">
+      {% for c in todas_columnas %}<label><input type="checkbox" name="col" value="{{ c.clave }}"{% if c in columnas %} checked{% endif %}> {{ c.titulo }}</label>{% endfor %}
+    </fieldset>
+  </details>
+  <input type="hidden" name="orden" value="{{ f.orden }}">
+  <input type="hidden" name="dir" value="{{ 'desc' if f.descendente else 'asc' }}">
+  <input type="hidden" name="por_pagina" value="{{ pagina.por_pagina }}">
+  <div class="acciones">
+    <button type="submit">Aplicar</button>
+    <a href="/registros" role="button" class="secondary outline">Limpiar filtros</a>
+  </div>
+</form>
+
+<p class="resumen">{{ pagina.total }} registro(s). Página {{ pagina.pagina }} de {{ pagina.paginas }}.</p>
+
+<div class="registros">
+  <div class="tabla">
+  <table class="striped">
+    <thead><tr>
+      {% for c in columnas %}
+      <th scope="col">{% if c.orden %}{% set activo = f.orden == c.orden %}<a href="{{ url_con(q, orden=c.orden, dir=('asc' if activo and f.descendente else 'desc'), pagina=None) }}"{% if activo %} aria-sort="{{ 'descending' if f.descendente else 'ascending' }}"{% endif %}>{{ c.titulo }}{% if activo %} {{ '▼' if f.descendente else '▲' }}{% endif %}</a>{% else %}{{ c.titulo }}{% endif %}</th>
+      {% endfor %}
+    </tr></thead>
+    <tbody>
+    {% for fila in pagina.filas %}
+    <tr{% if fila.movimiento.eliminado %} class="eliminado"{% endif %}>
+      {% for col in columnas %}
+      <td>{% if loop.first %}<a href="/registros/{{ fila.asignacion.id }}" hx-get="/registros/{{ fila.asignacion.id }}" hx-target="#panel" hx-swap="innerHTML">{% include "registros/_celda.html" %}</a>{% else %}{% include "registros/_celda.html" %}{% endif %}</td>
+      {% endfor %}
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ columnas | length }}">No hay registros con estos filtros.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <aside id="panel" class="panel" aria-live="polite"></aside>
+</div>
+
+<nav class="paginacion" aria-label="Paginación">
+  <ul>
+    {% if pagina.pagina > 1 %}<li><a href="{{ url_con(q, pagina=pagina.pagina - 1) }}">Anterior</a></li>{% endif %}
+    <li>Página {{ pagina.pagina }} de {{ pagina.paginas }}</li>
+    {% if pagina.pagina < pagina.paginas %}<li><a href="{{ url_con(q, pagina=pagina.pagina + 1) }}">Siguiente</a></li>{% endif %}
+  </ul>
+  <ul>
+    <li>Por página:</li>
+    {% for t in tamanos %}<li>{% if t == pagina.por_pagina %}<strong>{{ t }}</strong>{% else %}<a href="{{ url_con(q, por_pagina=t, pagina=None) }}">{{ t }}</a>{% endif %}</li>{% endfor %}
+  </ul>
+</nav>
+{% endblock %}

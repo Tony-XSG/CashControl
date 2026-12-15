@@ -2,6 +2,20 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.4.0] - 2026-12-15 — Fase 3: cálculos, consulta de registros y panel de detalle
+
+### Agregado
+- `app/services/calculos.py`: Estado de aplicación, Días, Comentario obligatorio, Banding, Separación de cuentas, Sin comentario y Seguimiento vencido (B8.1), con reloj inyectable y constructores de expresiones SQL para filtrar y ordenar.
+- `app/services/movimientos_service.py`: consulta de Registros con búsqueda de texto, rango de fechas, Account, LoB, Prima, Estado, Banding, Comentario obligatorio, Sin comentario, Seguimiento vencido, Status, Owner, Confirmado, Por confirmar, Requiere revisión y eliminados; orden por columna y paginación de 25, 50, 100 o 200.
+- `app/services/normalizacion.py`: conversión de importes a centavos sin float.
+- Pantalla Registros con selector de Columnas y filtros en la URL; panel lateral con las pestañas Detalle e Historial (solo lectura).
+- Tablero con cinco tarjetas y actividad reciente.
+- `scripts/datos_demo.py`: 2000 registros sintéticos, solo con `ENTORNO=desarrollo`.
+- Pruebas P01, filtros simples y combinados, coherencia entre SQL y Python, P02 (pendiente hasta tener la guía anonimizada), primera P25 y P24.
+
+### Cambiado
+- Las horas se muestran en `APP_TIMEZONE`. El enlace «Inicio» de la barra ahora se llama «Tablero».
+
 ## [0.3.0] - 2026-12-15 — Fase 2: autenticación, seguridad y usuarios
 
 ### Agregado

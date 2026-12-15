@@ -8,13 +8,13 @@
 <h2>Sesiones activas</h2>
 <div class="tabla">
 <table>
-  <thead><tr><th>IP</th><th>Navegador</th><th>Último uso (UTC)</th><th></th></tr></thead>
+  <thead><tr><th>IP</th><th>Navegador</th><th>Último uso</th><th></th></tr></thead>
   <tbody>
   {% for s in sesiones %}
   <tr>
     <td>{{ s.ip or "" }}</td>
     <td>{{ s.user_agent or "" }}</td>
-    <td>{{ s.ultimo_uso_en.strftime("%Y-%m-%d %H:%M") }}{% if s.id == ctx.sesion.id %} (esta sesión){% endif %}</td>
+    <td>{{ s.ultimo_uso_en | hora_local }}{% if s.id == ctx.sesion.id %} (esta sesión){% endif %}</td>
     <td>
       <form method="post" action="/cuenta/sesiones/{{ s.id }}/cerrar" class="en-linea">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">

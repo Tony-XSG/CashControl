@@ -1,27 +1,44 @@
 """Motor de plantillas Jinja2 con autoescape y contexto común (barra según permisos)."""
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from starlette.responses import Response
 
+from app.config import obtener_configuracion
 from app.security.permisos import Contexto
+from app.services.normalizacion import formatear_monto
 
 DIRECTORIO = Path(__file__).resolve().parent / "templates"
 
 # Enlaces de la barra superior: (texto, ruta, permiso). Solo rutas que ya existen.
-# TODO fases siguientes: Registros, Cargas, Catálogos y Auditoría.
+# TODO fases siguientes: Cargas, Catálogos y Auditoría.
 ENLACES: tuple[tuple[str, str, str], ...] = (
-    ("Inicio", "/", "registros.ver"),
+    ("Tablero", "/", "registros.ver"),
+    ("Registros", "/registros", "registros.ver"),
     ("Usuarios", "/usuarios", "usuarios.administrar"),
     ("Mi cuenta", "/cuenta", "cuenta.propia"),
 )
 
 _entorno = Environment(loader=FileSystemLoader(DIRECTORIO), autoescape=True)
 plantillas = Jinja2Templates(env=_entorno)
+
+
+def hora_local(valor: datetime | None, formato: str = "%Y-%m-%d %H:%M") -> str:
+    """Muestra una fecha y hora UTC en la zona APP_TIMEZONE."""
+    if valor is None:
+        return ""
+    zona = ZoneInfo(obtener_configuracion().APP_TIMEZONE)
+    return valor.astimezone(zona).strftime(formato)
+
+
+_entorno.filters["hora_local"] = hora_local
+_entorno.filters["monto"] = formatear_monto
 
 
 def enlaces_para(contexto: Contexto | None) -> list[tuple[str, str]]:

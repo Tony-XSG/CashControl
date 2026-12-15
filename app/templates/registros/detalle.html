@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titulo %}Registro {{ fila.movimiento.id }}{% endblock %}
+{% block contenido %}
+<p><a href="/registros">Volver a Registros</a></p>
+<div id="panel" class="panel-completo">
+{% include "registros/panel.html" %}
+</div>
+{% endblock %}

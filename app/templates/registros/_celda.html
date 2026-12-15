@@ -1,0 +1,40 @@
+{# Celda de la tabla de Registros según la clave de columna. #}
+{%- set a = fila.asignacion -%}{%- set m = fila.movimiento -%}{%- set c = fila.calculados -%}
+{%- set u = fila.ultimo -%}
+{%- if col.clave == "id" -%}{{ m.id }}{% if fila.num_asignaciones > 1 %}<small>.{{ a.orden }}</small>{% endif %}
+{%- elif col.clave == "post_date" -%}{{ m.post_date.isoformat() }}
+{%- elif col.clave == "account" -%}{{ m.account if m.account is not none else "" }}
+{%- elif col.clave == "reference" -%}{{ m.reference or "" }}
+{%- elif col.clave == "insured" -%}{{ a.insured or "" }}
+{%- elif col.clave == "lob" -%}{{ fila.lob or "" }}
+{%- elif col.clave == "prima" -%}{{ a.es_prima or "" }}
+{%- elif col.clave == "amount" -%}<span class="numero">{{ a.monto_centavos | monto }}</span>
+{%- elif col.clave == "separacion" -%}{% if c.separacion_centavos is not none %}<span class="numero">{{ c.separacion_centavos | monto }}</span>{% endif %}
+{%- elif col.clave == "estado" -%}<span class="estado estado-{{ c.estado | lower }}">{{ c.estado }}</span>
+{%- elif col.clave == "dias" -%}<span class="numero">{{ c.dias }}</span>
+{%- elif col.clave == "banding" -%}{{ c.banding }}
+{%- elif col.clave == "obligatorio" -%}{{ c.comentario_obligatorio }}
+{%- elif col.clave == "ultimo_comentario" -%}{% if u %}<small>{{ u.comentario.fecha_comentario | hora_local("%Y-%m-%d") }}</small> {{ u.comentario.comentario | truncate(60) }}{% endif %}
+{%- elif col.clave == "confirmado" -%}{{ "Sí" if m.monto_confirmado else "No" }}
+{%- elif col.clave == "modificado" -%}{% if fila.modificado_en %}{{ fila.modificado_en | hora_local }} <small>{{ fila.modificado_por or "" }}</small>{% endif %}
+{%- elif col.clave == "trc_number" -%}{{ m.trc_number or "" }}
+{%- elif col.clave == "account_number" -%}{{ m.account_number or "" }}
+{%- elif col.clave == "account_type" -%}{{ m.account_type or "" }}
+{%- elif col.clave == "account_name" -%}{{ m.account_name or "" }}
+{%- elif col.clave == "referencia_adicional" -%}{{ fila.referencia_adicional or "" }}
+{%- elif col.clave == "policy_number" -%}{{ a.policy_number or "" }}
+{%- elif col.clave == "descripcion" -%}{{ (m.descripcion_banco or "") | truncate(80) }}
+{%- elif col.clave == "tipo" -%}{{ m.tipo_banco or "" }}
+{%- elif col.clave == "texto" -%}{{ (m.texto_banco or "") | truncate(80) }}
+{%- elif col.clave == "por_confirmar" -%}{{ "Sí" if m.por_confirmar else "No" }}
+{%- elif col.clave == "correo" -%}{{ m.correo_confirmacion_asunto or "" }}
+{%- elif col.clave == "com_status" -%}{{ u.status if u else "" }}
+{%- elif col.clave == "com_stopper" -%}{{ (u.stopper or "") if u else "" }}
+{%- elif col.clave == "com_dependency" -%}{{ (u.dependency or "") if u else "" }}
+{%- elif col.clave == "com_owner" -%}{{ (u.owner or "") if u else "" }}
+{%- elif col.clave == "com_next_action" -%}{{ (u.next_action or "") if u else "" }}
+{%- elif col.clave == "com_responsable" -%}{{ (u.autor or "") if u else "" }}
+{%- elif col.clave == "com_fecha" -%}{{ u.comentario.fecha_objetivo.isoformat() if u and u.comentario.fecha_objetivo else "" }}
+{%- elif col.clave == "com_comentario" -%}{{ (u.comentario.comentario | truncate(80)) if u else "" }}
+{%- elif col.clave == "com_soporte" -%}{{ (u.comentario.soporte or "") if u else "" }}
+{%- endif -%}

@@ -52,3 +52,16 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-15 | Las páginas usan rutas relativas para los archivos estáticos. | Detrás de Caddy con HTTPS, una URL absoluta con http rompería la CSP. |
 | 2026-12-15 | Módulos nuevos no listados en B5: `app/reloj.py` (reloj inyectable de B15), `app/logs.py` (B10.11), `app/plantillas.py` (Jinja2 con autoescape) y `app/security/entradas.py` (validación de B10.7). | Una responsabilidad por módulo (B1.5). |
 | 2026-12-15 | Las horas en Mi cuenta y Usuarios se muestran en UTC. | Mostrar la hora local se resolverá con APP_TIMEZONE en la fase de pantallas de registros, sin inventar ahora un formato. |
+| 2026-12-15 | «Cuando ENTORNO es local» se interpreta como `ENTORNO=desarrollo`. | La configuración solo admite desarrollo y producción; desarrollo es el entorno local. |
+| 2026-12-15 | Los umbrales de días se convierten en fechas límite de post_date calculadas en Python (hoy en APP_TIMEZONE menos N días) y se pasan como parámetros SQL. | B4.8: nada de funciones de fecha propias de un motor; así la misma consulta sirve en SQLite, PostgreSQL, SQL Server y Oracle. |
+| 2026-12-15 | Seguimiento vencido compara el último comentario con el inicio del día (hoy − DIAS_SEGUIMIENTO_MAX) en APP_TIMEZONE. | B8.1 habla de días; contar desde el inicio del día evita que el resultado cambie según la hora. |
+| 2026-12-15 | Las bandas usan límites inclusivos: 0-30, 31-60, 61-90, 91-180, 181-365, 366-730 (1 año), 731-1095 (2 años), 1096-1460 (3 años) y más de 1460. | Transcripción de B8.1; P01 prueba cada límite. |
+| 2026-12-15 | Los valores inválidos en la URL de Registros se ignoran en lugar de dar error. | Una URL guardada o editada a mano no debe romper la pantalla; nunca llegan al SQL sin validar. |
+| 2026-12-15 | La columna ID muestra el id del movimiento; si está dividido se agrega el número de parte (por ejemplo 15.2). | El usuario busca movimientos; la parte distingue cada asignación. |
+| 2026-12-15 | «Última modificación» sale del registro de auditoría más reciente del movimiento. | Es la única fuente con quién y cuándo para cualquier cambio (B13). |
+| 2026-12-15 | Las listas del Tablero solo muestran auditoría con movimiento, sin IP, 10 filas cada una. | B12 habla de actividad sobre registros; la IP no aporta y es un dato personal. |
+| 2026-12-15 | Las horas se muestran en APP_TIMEZONE (revisa la decisión anterior de mostrarlas en UTC). | Ya existe el filtro `hora_local`; se guardan siempre en UTC. |
+| 2026-12-15 | El enlace «Inicio» de la barra se llama «Tablero». | Es el nombre de la pantalla en B12. |
+| 2026-12-15 | Los datos demo no generan auditoría y se marcan con hash_clave «DEMO-…»; `--reemplazar` solo borra esos. | Son datos sintéticos de prueba; así nunca se mezclan con cambios reales ni se borran registros reales. |
+| 2026-12-15 | P25 inserta 100 000 asignaciones en SQLite y exige menos de 2 s por página de 50 con filtros típicos. Lleva la marca `rendimiento` para poder omitirla. | Primera versión de P25 pedida en la fase; tarda unos segundos. |
+| 2026-12-15 | P02 queda como prueba omitida hasta que exista `tests/fixtures/guia_anonima.xlsx`. | La guía anonimizada se genera en la fase de carga histórica; las pruebas nunca usan el archivo original. |

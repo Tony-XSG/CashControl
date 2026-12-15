@@ -28,3 +28,32 @@ html { font-size: 15px; }
 .temporal code { font-size: 1.4rem; letter-spacing: 0.1em; user-select: all; }
 
 :focus-visible { outline: 3px solid var(--pico-primary); outline-offset: 2px; }
+
+/* Registros */
+.grid-filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1rem; }
+.casillas { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.casillas label { margin: 0; }
+.acciones { display: flex; gap: 0.75rem; align-items: center; }
+.resumen { margin: 0.5rem 0; }
+.registros { display: flex; gap: 1rem; align-items: flex-start; }
+.registros .tabla { flex: 1 1 auto; min-width: 0; }
+.registros td { white-space: nowrap; }
+.panel:empty { display: none; }
+.panel { flex: 0 0 30rem; max-height: 70vh; overflow: auto; }
+.panel-completo { max-width: 48rem; }
+.numero { font-variant-numeric: tabular-nums; text-align: right; display: inline-block; }
+.estado-applied { color: var(--color-aplicado); }
+.estado-unapplied { color: var(--color-sin-aplicar); }
+.estado-unallocated { color: var(--color-sin-asignar); font-weight: 600; }
+tr.eliminado td { text-decoration: line-through; }
+.datos { display: grid; grid-template-columns: 12rem 1fr; gap: 0.25rem 1rem; }
+.datos dd { margin: 0; overflow-wrap: anywhere; }
+.pestanas ul { padding: 0; }
+.pestanas a[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+.historial pre { white-space: pre-wrap; font-size: 0.85rem; }
+.paginacion { margin-top: 1rem; }
+
+/* Tablero */
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 1rem; }
+.tarjeta { margin: 0; text-align: center; }
+.tarjeta .cifra { font-size: 2rem; font-weight: 700; display: block; font-variant-numeric: tabular-nums; }

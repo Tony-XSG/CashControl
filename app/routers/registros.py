@@ -1,0 +1,210 @@
+"""Pantalla Registros, panel lateral (Detalle e Historial) y lectura de filtros de la URL."""
+
+from dataclasses import dataclass
+from datetime import date
+from typing import Annotated
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.datastructures import QueryParams
+from starlette.responses import Response
+
+from app.models.catalogos import CatLob, CatOwner, CatStatus
+from app.plantillas import render
+from app.security.entradas import tiene_caracteres_control
+from app.security.permisos import Contexto, Db, requiere_permiso
+from app.services import calculos, movimientos_service
+from app.services.movimientos_service import CLAVES_ORDEN, TAMANOS_PAGINA, Filtros
+
+router = APIRouter(prefix="/registros")
+Lector = Annotated[Contexto, Depends(requiere_permiso("registros.ver"))]
+PERMISO_ELIMINADOS = "registros.eliminar"
+
+
+@dataclass(frozen=True)
+class Columna:
+    """Columna de la tabla: clave, título, si se muestra por defecto y clave de orden."""
+
+    clave: str
+    titulo: str
+    por_defecto: bool
+    orden: str | None = None
+
+
+COLUMNAS: tuple[Columna, ...] = (
+    Columna("id", "ID", True, "id"),
+    Columna("post_date", "Post Date", True, "post_date"),
+    Columna("account", "Account", True, "account"),
+    Columna("reference", "Reference", True, "reference"),
+    Columna("insured", "Insured", True, "insured"),
+    Columna("lob", "LoB", True, "lob"),
+    Columna("prima", "Prima", True, "prima"),
+    Columna("amount", "Amount", True, "amount"),
+    Columna("separacion", "Separación de cuentas", True, "separacion"),
+    Columna("estado", "Estado", True, "estado"),
+    Columna("dias", "Días", True, "dias"),
+    Columna("banding", "Banding", True, "banding"),
+    Columna("obligatorio", "Comentario obligatorio", True, "obligatorio"),
+    Columna("ultimo_comentario", "Último comentario", True, "ultimo_comentario"),
+    Columna("confirmado", "Confirmado", True, "confirmado"),
+    Columna("modificado", "Última modificación", True, "modificado"),
+    Columna("trc_number", "TRC Number", False, "trc_number"),
+    Columna("account_number", "Account Number", False, "account_number"),
+    Columna("account_type", "Account Type", False, "account_type"),
+    Columna("account_name", "Account Name", False, "account_name"),
+    Columna("referencia_adicional", "Additional Reference", False, "referencia_adicional"),
+    Columna("policy_number", "Policy Number", False, "policy_number"),
+    Columna("descripcion", "Description", False),
+    Columna("tipo", "Type", False),
+    Columna("texto", "Text", False),
+    Columna("por_confirmar", "Por Confirmar", False, "por_confirmar"),
+    Columna("correo", "Correo Monto de Confirmación", False),
+    Columna("com_status", "Comentarios_ Status", False),
+    Columna("com_stopper", "Comentarios_ Stopper", False),
+    Columna("com_dependency", "Comentarios_ Dependency", False),
+    Columna("com_owner", "Comentarios_ Owner", False),
+    Columna("com_next_action", "Comentarios_ Next Action", False),
+    Columna("com_responsable", "Comentarios_ Responsable", False),
+    Columna("com_fecha", "Comentarios_ Follow up Date / Target", False),
+    Columna("com_comentario", "Comentarios_ Comment", False),
+    Columna("com_soporte", "Subject/Support", False),
+)
+CLAVES_COLUMNA = {c.clave for c in COLUMNAS}
+OPCIONES_BANDING = (calculos.NA, *calculos.ETIQUETAS_BANDING)
+
+
+# --- Lectura de la URL ------------------------------------------------------------------
+
+
+def _entero(valor: str | None, minimo: int = 0, maximo: int = 2_000_000_000) -> int | None:
+    try:
+        numero = int(valor) if valor not in (None, "") else None
+    except ValueError:
+        return None
+    return numero if numero is not None and minimo <= numero <= maximo else None
+
+
+def _fecha(valor: str | None) -> date | None:
+    try:
+        return date.fromisoformat(valor) if valor else None
+    except ValueError:
+        return None
+
+
+def _si_no(valor: str | None) -> bool | None:
+    return {"si": True, "no": False}.get(valor or "")
+
+
+def _opcion(valor: str | None, opciones: tuple[str, ...] | frozenset[str]) -> str | None:
+    return valor if valor in opciones else None
+
+
+def leer_filtros(q: QueryParams, puede_ver_eliminados: bool) -> Filtros:
+    """Convierte la URL en filtros. Los valores inválidos se ignoran."""
+    texto = (q.get("q") or "").strip()[:200]
+    if tiene_caracteres_control(texto):
+        texto = ""
+    lobs = [n for n in (_entero(v, 1) for v in q.getlist("lob")) if n is not None]
+    return Filtros(
+        texto=texto or None,
+        desde=_fecha(q.get("desde")),
+        hasta=_fecha(q.get("hasta")),
+        account=_entero(q.get("account"), 0, 9999),
+        lob_ids=lobs[:100],
+        prima=_opcion(q.get("prima"), ("Prima", "No Prima", "vacio")),
+        estado=_opcion(q.get("estado"), calculos.ESTADOS),
+        banding=_opcion(q.get("banding"), OPCIONES_BANDING),
+        obligatorio=_opcion(q.get("obligatorio"), (calculos.SI, calculos.NO, calculos.NA)),
+        sin_comentario=q.get("sin_comentario") == "1",
+        seguimiento_vencido=q.get("seguimiento_vencido") == "1",
+        status_id=_entero(q.get("status"), 1),
+        owner_id=_entero(q.get("owner"), 1),
+        confirmado=_si_no(q.get("confirmado")),
+        por_confirmar=_si_no(q.get("por_confirmar")),
+        requiere_revision=_si_no(q.get("requiere_revision")),
+        mostrar_eliminados=puede_ver_eliminados and q.get("eliminados") == "1",
+        orden=_opcion(q.get("orden"), CLAVES_ORDEN) or "post_date",
+        descendente=q.get("dir") != "asc",
+        pagina=_entero(q.get("pagina"), 1) or 1,
+        por_pagina=_entero(q.get("por_pagina"), 1) or movimientos_service.TAMANO_PAGINA_DEFECTO,
+    )
+
+
+def columnas_elegidas(q: QueryParams) -> list[Columna]:
+    """Columnas del parámetro col; si no hay, las de por defecto."""
+    elegidas = {c for c in q.getlist("col") if c in CLAVES_COLUMNA}
+    if not elegidas:
+        return [c for c in COLUMNAS if c.por_defecto]
+    return [c for c in COLUMNAS if c.clave in elegidas]
+
+
+def url_con(q: QueryParams, **cambios: object) -> str:
+    """URL de Registros con los parámetros actuales y los cambios dados."""
+    pares = [(k, v) for k, v in q.multi_items() if k not in cambios]
+    for clave, valor in cambios.items():
+        if valor is not None:
+            pares.append((clave, str(valor)))
+    return "/registros?" + urlencode(pares)
+
+
+def _catalogo(db: Session, modelo: type) -> list:  # type: ignore[type-arg]
+    """Valores de un catálogo para los filtros (incluye inactivos, que siguen en registros)."""
+    return list(
+        db.scalars(select(modelo).order_by(modelo.activo.desc(), modelo.orden, modelo.valor))
+    )
+
+
+# --- Rutas ------------------------------------------------------------------------------
+
+
+@router.get("")
+def listar(request: Request, ctx: Lector, db: Db) -> Response:
+    """Tabla de asignaciones con filtros, orden y paginación."""
+    q = request.query_params
+    filtros = leer_filtros(q, ctx.puede(PERMISO_ELIMINADOS))
+    p = calculos.parametros_actuales()
+    pagina = movimientos_service.consultar(db, filtros, p)
+    datos = {
+        "pagina": pagina,
+        "f": filtros,
+        "q": q,
+        "columnas": columnas_elegidas(q),
+        "todas_columnas": COLUMNAS,
+        "url_con": url_con,
+        "lobs": _catalogo(db, CatLob),
+        "statuses": _catalogo(db, CatStatus),
+        "owners": _catalogo(db, CatOwner),
+        "estados": calculos.ESTADOS,
+        "bandas": OPCIONES_BANDING,
+        "tamanos": TAMANOS_PAGINA,
+        "puede_eliminados": ctx.puede(PERMISO_ELIMINADOS),
+    }
+    return render(request, "registros/lista.html", datos)
+
+
+@router.get("/{asignacion_id}")
+def panel(
+    asignacion_id: int, request: Request, ctx: Lector, db: Db, pestana: str = "detalle"
+) -> Response:
+    """Panel del registro. Con HTMX devuelve solo el panel; si no, la página completa."""
+    p = calculos.parametros_actuales()
+    fila = movimientos_service.obtener_fila(db, asignacion_id, p)
+    if fila is None or (fila.movimiento.eliminado and not ctx.puede(PERMISO_ELIMINADOS)):
+        raise HTTPException(status_code=404)
+    pestana = pestana if pestana in ("detalle", "historial") else "detalle"
+    movimiento_id = fila.movimiento.id
+    datos = {
+        "fila": fila,
+        "pestana": pestana,
+        "partes": movimientos_service.partes_del_movimiento(db, movimiento_id),
+        "historial": movimientos_service.historial(db, movimiento_id)
+        if pestana == "historial"
+        else [],
+    }
+    # TODO fases siguientes: pestañas Separación, Comentarios y Confirmación; edición.
+    plantilla = (
+        "registros/panel.html" if request.headers.get("HX-Request") else "registros/detalle.html"
+    )
+    return render(request, plantilla, datos)

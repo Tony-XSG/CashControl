@@ -21,6 +21,7 @@ def _rutas() -> list[tuple[str, str, str | None]]:
         for metodo in sorted(metodos - {"HEAD"}):
             camino = re.sub(r"\{usuario_id\}", "3", efectiva)
             camino = re.sub(r"\{sesion_id\}", "x", camino)
+            camino = re.sub(r"\{asignacion_id\}", "1", camino)
             resultado.append((metodo, camino, permiso_de_ruta(ruta)))
     return resultado
 

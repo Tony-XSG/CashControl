@@ -1,7 +1,7 @@
 """P19 y B10.1 a B10.4: sesión, bloqueo, CSRF, encabezados y HTML sin código en línea."""
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -282,6 +282,16 @@ def test_html_sin_scripts_ni_estilos_en_linea(web) -> None:
         paginas.append(admin.get(ruta).text)
     paginas.append(admin.get("/usuarios/1").text)
     paginas.append(admin.get("/noexiste").text)
+    # Registros con todas las columnas y un registro (página completa y panel HTMX).
+    from tests.sinteticos import crear_movimiento
+
+    with web.fabrica.begin() as s:
+        asignacion_id = crear_movimiento(s, date(2026, 1, 5)).asignaciones[0].id
+    columnas = "&".join(f"col={c}" for c in ("id", "amount", "estado", "com_comentario"))
+    paginas.append(admin.get(f"/registros?{columnas}").text)
+    paginas.append(admin.get(f"/registros/{asignacion_id}").text)
+    paginas.append(admin.get(f"/registros/{asignacion_id}?pestana=historial").text)
+    paginas.append(admin.get(f"/registros/{asignacion_id}", headers={"HX-Request": "true"}).text)
     for html in paginas:
         for patron in PATRONES_EN_LINEA:
             assert not patron.search(html), patron.pattern

@@ -1,6 +1,37 @@
 {% extends "base.html" %}
-{% block titulo %}Inicio{% endblock %}
+{% block titulo %}Tablero{% endblock %}
+{% macro lista_actividad(filas) %}
+{% if filas %}
+<ul class="actividad">
+  {% for f in filas %}{% set h = f.auditoria %}
+  <li>
+    <small>{{ h.ocurrido_en | hora_local }}</small> · {{ h.username or "sistema" }} · {{ h.accion }}
+    {% if f.asignacion_id %}· <a href="/registros/{{ f.asignacion_id }}">Movimiento {{ h.movimiento_id }}</a>{% else %}· Movimiento {{ h.movimiento_id }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Sin cambios todavía.</p>
+{% endif %}
+{% endmacro %}
 {% block contenido %}
-<h1>Hola, {{ ctx.usuario.nombre_completo }}</h1>
-<p>El tablero con el seguimiento del cash estará disponible en una próxima fase.</p>
+<h1>Tablero</h1>
+<p>Hola, {{ ctx.usuario.nombre_completo }}.</p>
+<section class="tarjetas" aria-label="Pendientes">
+  {% for titulo, cantidad, enlace in tarjetas %}
+  <article class="tarjeta">
+    <a href="{{ enlace }}"><span class="cifra">{{ cantidad }}</span>{{ titulo }}</a>
+  </article>
+  {% endfor %}
+</section>
+<div class="grid">
+  <section>
+    <h2>Mi actividad reciente</h2>
+    {{ lista_actividad(mi_actividad) }}
+  </section>
+  <section>
+    <h2>Últimos cambios de todos</h2>
+    {{ lista_actividad(actividad) }}
+  </section>
+</div>
 {% endblock %}

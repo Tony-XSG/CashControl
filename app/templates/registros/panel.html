@@ -1,0 +1,102 @@
+{# Panel del registro: pestañas Detalle e Historial (solo lectura). #}
+{%- set a = fila.asignacion -%}{%- set m = fila.movimiento -%}{%- set c = fila.calculados -%}
+<article class="panel-registro">
+  <header>
+    <strong>Movimiento {{ m.id }}{% if fila.num_asignaciones > 1 %}, parte {{ a.orden }} de {{ fila.num_asignaciones }}{% endif %}</strong>
+    {% if m.eliminado %}<p class="aviso-error">Registro eliminado.</p>{% endif %}
+    <nav class="pestanas" aria-label="Pestañas del registro">
+      <ul>
+        {% for clave, titulo in (("detalle", "Detalle"), ("historial", "Historial")) %}
+        <li><a href="/registros/{{ a.id }}?pestana={{ clave }}" hx-get="/registros/{{ a.id }}?pestana={{ clave }}" hx-target="#panel" hx-swap="innerHTML"{% if pestana == clave %} aria-current="page"{% endif %}>{{ titulo }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </header>
+  {% if pestana == "detalle" %}
+  <h3>Datos del banco</h3>
+  <dl class="datos">
+    <dt>Post Date</dt><dd>{{ m.post_date.isoformat() }}</dd>
+    <dt>Account</dt><dd>{{ m.account if m.account is not none else "" }}</dd>
+    <dt>TRC Number</dt><dd>{{ m.trc_number or "" }}</dd>
+    <dt>Account Number</dt><dd>{{ m.account_number or "" }}</dd>
+    <dt>Account Type</dt><dd>{{ m.account_type or "" }}</dd>
+    <dt>Account Name</dt><dd>{{ m.account_name or "" }}</dd>
+    <dt>Reference</dt><dd>{{ m.reference or "" }}</dd>
+    <dt>Description</dt><dd>{{ m.descripcion_banco or "" }}</dd>
+    <dt>Type</dt><dd>{{ m.tipo_banco or "" }}</dd>
+    <dt>Text</dt><dd>{{ m.texto_banco or "" }}</dd>
+    <dt>Monto original</dt><dd class="numero">{{ m.monto_original_centavos | monto }} {{ m.moneda }}</dd>
+  </dl>
+  <h3>Asignación</h3>
+  <dl class="datos">
+    <dt>LoB</dt><dd>{{ fila.lob or "" }}</dd>
+    <dt>Prima</dt><dd>{{ a.es_prima or "" }}</dd>
+    <dt>Additional Reference</dt><dd>{{ fila.referencia_adicional or "" }}{% if a.sin_comprobante %} Sin comprobante{% endif %}</dd>
+    <dt>Policy Number</dt><dd>{{ a.policy_number or "" }}</dd>
+    <dt>Insured</dt><dd>{{ a.insured or "" }}</dd>
+    <dt>Amount</dt><dd class="numero">{{ a.monto_centavos | monto }}</dd>
+  </dl>
+  <h3>Campos calculados</h3>
+  <dl class="datos">
+    <dt>Estado</dt><dd><span class="estado estado-{{ c.estado | lower }}">{{ c.estado }}</span></dd>
+    <dt>Días</dt><dd>{{ c.dias }}</dd>
+    <dt>Banding</dt><dd>{{ c.banding }}</dd>
+    <dt>Comentario obligatorio</dt><dd>{{ c.comentario_obligatorio }}</dd>
+    <dt>Separación de cuentas</dt><dd class="numero">{{ c.separacion_centavos | monto if c.separacion_centavos is not none else "" }}</dd>
+    <dt>Sin comentario</dt><dd>{{ "Sí" if c.sin_comentario else "No" }}</dd>
+    <dt>Seguimiento vencido</dt><dd>{{ "Sí" if c.seguimiento_vencido else "No" }}</dd>
+  </dl>
+  <h3>Confirmación y revisión</h3>
+  <dl class="datos">
+    <dt>Por confirmar</dt><dd>{{ "Sí" if m.por_confirmar else "No" }}</dd>
+    <dt>Monto confirmado</dt><dd>{{ "Sí" if m.monto_confirmado else "No" }}{% if m.confirmado_en %} ({{ m.confirmado_en | hora_local }}){% endif %}</dd>
+    <dt>Correo de confirmación</dt><dd>{{ m.correo_confirmacion_asunto or "" }}</dd>
+    <dt>Requiere revisión</dt><dd>{{ "Sí" if m.requiere_revision else "No" }}{% if m.nota_revision %}: {{ m.nota_revision }}{% endif %}</dd>
+  </dl>
+  {% if fila.ultimo %}{% set u = fila.ultimo %}
+  <h3>Último comentario</h3>
+  <dl class="datos">
+    <dt>Fecha</dt><dd>{{ u.comentario.fecha_comentario | hora_local }}</dd>
+    <dt>Status</dt><dd>{{ u.status or "" }}</dd>
+    <dt>Stopper</dt><dd>{{ u.stopper or "" }}</dd>
+    <dt>Dependency</dt><dd>{{ u.dependency or "" }}</dd>
+    <dt>Owner</dt><dd>{{ u.owner or "" }}</dd>
+    <dt>Next Action</dt><dd>{{ u.next_action or "" }}</dd>
+    <dt>Responsable</dt><dd>{{ u.autor or "" }}</dd>
+    <dt>Follow up Date / Target</dt><dd>{{ u.comentario.fecha_objetivo.isoformat() if u.comentario.fecha_objetivo else "" }}</dd>
+    <dt>Comentario</dt><dd>{{ u.comentario.comentario }}</dd>
+  </dl>
+  {% endif %}
+  {% if partes | length > 1 %}
+  <h3>Partes del movimiento</h3>
+  <table>
+    <thead><tr><th>Parte</th><th>LoB / Insured</th><th>Amount</th></tr></thead>
+    <tbody>
+    {% for parte in partes %}
+    <tr{% if parte.id == a.id %} aria-current="true"{% endif %}><td><a href="/registros/{{ parte.id }}" hx-get="/registros/{{ parte.id }}" hx-target="#panel" hx-swap="innerHTML">{{ parte.orden }}</a></td><td>{{ parte.insured or "" }}</td><td class="numero">{{ parte.monto_centavos | monto }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% else %}
+  <h3>Historial</h3>
+  {% if historial %}
+  <ol class="historial">
+    {% for h in historial %}
+    <li>
+      <strong>{{ h.ocurrido_en | hora_local }}</strong> · {{ h.username or "sistema" }} · {{ h.accion }}{% if h.entidad %} ({{ h.entidad }}){% endif %}
+      {% if h.detalle %}<div>{{ h.detalle }}</div>{% endif %}
+      {% if h.antes or h.despues %}
+      <details><summary>Antes y después</summary>
+        <div class="cambio"><span>Antes</span><pre>{{ h.antes or "" }}</pre></div>
+        <div class="cambio"><span>Después</span><pre>{{ h.despues or "" }}</pre></div>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>Este registro no tiene cambios registrados.</p>
+  {% endif %}
+  {% endif %}
+</article>

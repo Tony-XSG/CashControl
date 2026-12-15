@@ -3,7 +3,8 @@
 Aplicación web interna para dar seguimiento al cash que llega a las cuentas bancarias.
 Hecha con Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Jinja2, HTMX y Pico.css.
 
-Estado actual: **Fase 2** (autenticación, seguridad y usuarios). Ya puedes iniciar sesión, gestionar usuarios y ver Mi cuenta.
+Estado actual: **Fase 3** (cálculos, consulta de registros y panel de detalle). Ya puedes iniciar sesión,
+gestionar usuarios, ver el Tablero y consultar Registros con todos los campos calculados (solo lectura).
 
 ## Requisitos
 
@@ -88,6 +89,38 @@ http://127.0.0.1:8000/login con el administrador que creaste con `scripts.crear_
 - En **Mi cuenta** ves tus sesiones activas y puedes cerrarlas.
 - No hay recuperación de contraseña: el administrador la restablece.
 
+## Tablero y Registros
+
+- **Tablero** (`/`): cinco tarjetas (Sin comentario, Seguimiento vencido, Por confirmar, Sin
+  clasificar y Con revisión pendiente). Cada una abre Registros ya filtrado. Debajo, tu actividad
+  reciente y los últimos cambios de todos.
+- **Registros** (`/registros`): una fila por asignación con Estado, Días, Banding, Comentario
+  obligatorio y Separación de cuentas calculados al consultar (B8.1). Los filtros, el orden, la
+  página y las columnas elegidas quedan en la URL, así que puedes guardarla o compartirla.
+- Al hacer clic en el ID se abre el panel lateral con las pestañas **Detalle** e **Historial**.
+- Los días se cuentan con la fecha de hoy en `APP_TIMEZONE`, y las horas se muestran en esa zona.
+
+### Datos de demostración
+
+Solo con `ENTORNO=desarrollo` (en producción el script no hace nada). Necesita los catálogos
+sembrados y, para crear comentarios, al menos un usuario.
+
+PowerShell (Windows):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.datos_demo
+.\.venv\Scripts\python.exe -m scripts.datos_demo --reemplazar --cantidad 2000 --semilla 7
+```
+
+bash (macOS o Linux):
+```bash
+.venv/bin/python -m scripts.datos_demo
+.venv/bin/python -m scripts.datos_demo --reemplazar --cantidad 2000 --semilla 7
+```
+
+Crea 2000 asignaciones inventadas (unos 1800 movimientos, algunos divididos en 2 o 3 partes) con
+`hash_clave` que empieza por `DEMO-`. `--reemplazar` borra antes los datos demo; nunca toca otros
+registros.
+
 ## Pruebas y calidad
 
 PowerShell (Windows):
@@ -103,6 +136,10 @@ bash (macOS o Linux):
 .venv/bin/python -m ruff check .
 .venv/bin/python -m ruff format --check .
 ```
+
+La prueba de rendimiento P25 (100 000 asignaciones) tarda unos segundos. Para omitirla agrega
+`-m "not rendimiento"` a pytest. P02 aparece como omitida hasta que exista
+`tests/fixtures/guia_anonima.xlsx` (fase de carga histórica).
 
 ## Base de datos, semillas y primer administrador
 

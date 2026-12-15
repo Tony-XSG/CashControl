@@ -16,7 +16,7 @@ from app import __version__
 from app.config import obtener_configuracion
 from app.logs import configurar_logs
 from app.plantillas import render
-from app.routers import auth, cuenta, tablero, usuarios
+from app.routers import auth, cuenta, registros, tablero, usuarios
 from app.security import ratelimit
 from app.security.headers import crear_middleware_encabezados
 from app.security.permisos import (
@@ -116,7 +116,7 @@ def crear_aplicacion() -> FastAPI:
         """Indica que la aplicación está en marcha."""
         return {"estado": "ok"}
 
-    for modulo in (auth, tablero, cuenta, usuarios):
+    for modulo in (auth, tablero, registros, cuenta, usuarios):
         aplicacion.include_router(modulo.router)
     registrar_manejadores(aplicacion)
     registrar_middlewares(aplicacion, configuracion.es_produccion, configuracion.ALLOWED_HOSTS)
