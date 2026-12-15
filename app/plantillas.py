@@ -12,6 +12,7 @@ from starlette.responses import Response
 
 from app.config import obtener_configuracion
 from app.security.permisos import Contexto
+from app.services.auditoria_service import etiqueta_accion
 from app.services.normalizacion import formatear_monto
 
 DIRECTORIO = Path(__file__).resolve().parent / "templates"
@@ -40,6 +41,7 @@ def hora_local(valor: datetime | None, formato: str = "%Y-%m-%d %H:%M") -> str:
 
 _entorno.filters["hora_local"] = hora_local
 _entorno.filters["monto"] = formatear_monto
+_entorno.filters["accion"] = etiqueta_accion
 
 
 def enlaces_para(contexto: Contexto | None) -> list[tuple[str, str]]:

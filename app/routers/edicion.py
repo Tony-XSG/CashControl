@@ -1,5 +1,6 @@
-"""Acciones del panel del registro: clasificar, separar, comentar, Por confirmar, editar datos
-del banco, eliminar y restaurar. El servidor valida todo; la pantalla solo ayuda."""
+"""Acciones del panel del registro: clasificar, separar, comentar, Por confirmar, confirmar el
+monto, editar datos del banco, eliminar y restaurar. El servidor valida todo; la pantalla solo
+ayuda."""
 
 from collections.abc import Callable
 from datetime import date
@@ -17,12 +18,14 @@ from app.security.permisos import Contexto, Db, requiere_permiso
 from app.services import (
     auth_service,
     comentarios_service,
+    confirmacion_service,
     registro_service,
     separacion_service,
 )
 from app.services.comentarios_service import DatosComentario
 from app.services.registro_service import DatosBanco, DatosClasificacion
 from app.services.separacion_service import ParteEntrada
+from app.services.usuarios_service import ErrorValidacion
 from app.services.validacion import ErrorEdicion
 
 router = APIRouter(prefix="/registros")
@@ -38,6 +41,16 @@ Comentador = _con("comentarios.crear")
 Anulador = _con("comentarios.anular")
 EditorBanco = _con("registros.editar_banco")
 Eliminador = _con("registros.eliminar")
+Confirmador = _con("confirmaciones.confirmar")
+Reabridor = _con("confirmaciones.reabrir")
+
+
+def _identidad(ctx: Contexto, form: FormData) -> None:
+    """B10.14: eliminar y restaurar exigen volver a escribir la contraseña propia."""
+    try:
+        auth_service.confirmar_identidad(ctx.usuario, _texto(form, "mi_password"))
+    except ErrorValidacion as error:
+        raise ErrorEdicion(error.errores) from error
 
 
 def _id(valor: object) -> int | None:
@@ -310,6 +323,7 @@ async def eliminar(asignacion_id: int, request: Request, ctx: Eliminador, db: Db
     form = await request.form()
 
     def accion() -> None:
+        _identidad(ctx, form)
         registro_service.eliminar(
             db,
             asignacion.movimiento_id,
@@ -325,10 +339,52 @@ async def eliminar(asignacion_id: int, request: Request, ctx: Eliminador, db: Db
 async def restaurar(asignacion_id: int, request: Request, ctx: Eliminador, db: Db) -> Response:
     """Restaura un movimiento eliminado (B8.6)."""
     asignacion = _asignacion(db, asignacion_id)
+    form = await request.form()
 
     def accion() -> None:
+        _identidad(ctx, form)
         registro_service.restaurar(
             db, asignacion.movimiento_id, ctx.usuario, auth_service.cliente_de(request)
         )
 
     return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion)
+
+
+# --- Confirmación de monto (B8.4) ---------------------------------------------------------
+
+
+@router.post("/{asignacion_id}/confirmar")
+async def confirmar(asignacion_id: int, request: Request, ctx: Confirmador, db: Db) -> Response:
+    """Marca el monto como confirmado con el asunto del correo enviado (K3 y K4)."""
+    asignacion = _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        confirmacion_service.confirmar(
+            db,
+            asignacion.movimiento_id,
+            _texto(form, "asunto"),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    valores = {"asunto": _texto(form, "asunto")}
+    return _ejecutar(request, ctx, db, asignacion_id, "confirmacion", accion, valores)
+
+
+@router.post("/{asignacion_id}/reabrir")
+async def reabrir(asignacion_id: int, request: Request, ctx: Reabridor, db: Db) -> Response:
+    """Reabre la confirmación con motivo (K5)."""
+    asignacion = _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        confirmacion_service.reabrir(
+            db,
+            asignacion.movimiento_id,
+            _texto(form, "motivo"),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    return _ejecutar(request, ctx, db, asignacion_id, "confirmacion", accion)

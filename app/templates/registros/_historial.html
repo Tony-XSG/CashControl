@@ -3,7 +3,7 @@
   <ol class="historial">
     {% for h in historial %}
     <li>
-      <strong>{{ h.ocurrido_en | hora_local }}</strong> · {{ h.username or "sistema" }} · {{ h.accion }}{% if h.entidad %} ({{ h.entidad }}){% endif %}
+      <strong>{{ h.ocurrido_en | hora_local }}</strong> · {{ h.username or "sistema" }} · {{ h.accion | accion }} <small>({{ h.accion }})</small>{% if h.entidad %} ({{ h.entidad }}){% endif %}
       {% if h.detalle %}<div>{{ h.detalle }}</div>{% endif %}
       {% if h.antes or h.despues %}
       <details><summary>Antes y después</summary>

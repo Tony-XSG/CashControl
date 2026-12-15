@@ -146,7 +146,21 @@ Cada cambio queda en la pestaña **Historial** (la ven todos los roles) con ante
   Conciliado, la siguiente acción, el owner y la fecha objetivo (de hoy a un año) son
   obligatorios; con Stopped también el stopper y la dependencia. Los comentarios no se editan
   ni se borran; el administrador puede anularlos con motivo y se ven con **Mostrar anulados**.
+- **Confirmación**: si todas las partes tienen LoB e Insured, muestra el correo de B14. Escribe
+  el nombre del destinatario (opcional) y pulsa **Copiar correo**: se copia con formato (la tabla
+  se conserva en Outlook) y en texto plano ordenado (para el Bloc de notas). El texto del correo
+  no se guarda. Después de enviarlo, pega el asunto en **Asunto del correo enviado** y pulsa
+  **Marcar monto como confirmado**. Todos ven la insignia **Confirmado** con asunto, autor y
+  fecha. Reabrir pide un motivo de 10 a 300 caracteres.
+- Eliminar y restaurar piden además **tu contraseña**.
 - El rol **lectura** ve todo esto, pero sin formularios.
+
+### Exportar a Excel
+
+En Registros, **Exportar a Excel** (analista y administrador) descarga lo que tienes filtrado en
+el formato de la hoja CC: 34 columnas, una sola fila de encabezados y los valores calculados.
+Máximo 100 000 filas; si hay más, agrega filtros. Los textos que empiezan con `=`, `+`, `-` o `@`
+se guardan como texto con una comilla simple al inicio, para que Excel nunca los ejecute.
 
 ## Carga diaria
 

@@ -101,3 +101,13 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-15 | Con HTMX, un error de validación se responde con 200 y el panel con los mensajes; sin HTMX, con 400. | HTMX no reemplaza el contenido en respuestas 4xx por defecto. |
 | 2026-12-15 | Todos los roles pueden ver los comentarios anulados con Mostrar anulados. | C10 da acceso a los comentarios a todo usuario; C11 solo los oculta por defecto. |
 | 2026-12-15 | La bitácora global de P22 (403 para analista y lectura) se prueba cuando exista la pantalla Auditoría. | Esa pantalla no es parte de esta fase. |
+| 2026-12-15 | El saludo del correo es «Dear» seguido de un espacio y el nombre, sin coma; con el nombre vacío queda solo «Dear». | B14 no indica puntuación; así el texto con y sin nombre es consistente. |
+| 2026-12-15 | En el correo, Account se completa a 4 dígitos con ceros a la izquierda. | B14 pide el Account de cuatro dígitos y la base lo guarda como entero. |
+| 2026-12-15 | La tabla del correo usa los atributos border, cellpadding y cellspacing en lugar de estilos en línea. | La CSP prohíbe estilos en línea (B10.6) y esos atributos bastan para que Outlook conserve la tabla. |
+| 2026-12-15 | El texto plano del correo alinea las columnas con espacios; con una parte usa pares «campo  valor». | Se lee ordenado en el Bloc de notas, que usa letra de ancho fijo. |
+| 2026-12-15 | El servidor también exige LoB e Insured en todas las partes para confirmar el monto, y no permite confirmar ni reabrir un movimiento eliminado. | K1 condiciona la plantilla; sin plantilla no debe poder marcarse como confirmado. |
+| 2026-12-15 | Si lo filtrado supera 100 000 filas, la exportación se rechaza con un aviso en lugar de cortar el archivo. | Un archivo truncado sin avisar podría tomarse como completo. |
+| 2026-12-15 | La exportación sale ordenada por movimiento y parte, no por el orden de la pantalla. | Mantiene juntas las partes de una separación, como en la hoja CC. |
+| 2026-12-15 | La auditoría EXPORTAR guarda la cantidad de filas y los filtros usados. | Permite saber qué se extrajo sin guardar los datos. |
+| 2026-12-15 | Eliminar y restaurar movimientos piden la contraseña propia. | B10.14; se corrigió en esta fase porque faltaba en la fase 6. |
+| 2026-12-15 | El tablero y el historial muestran cada acción de B13 con un texto en español y el código entre paréntesis en el historial. | Los códigos solos no se entienden a simple vista. |

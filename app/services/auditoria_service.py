@@ -11,7 +11,41 @@ from app.models.usuarios import Usuario
 # Campos que nunca se guardan en antes ni despues.
 CAMPOS_PROHIBIDOS = frozenset({"password", "password_hash", "token", "csrf_token"})
 
-# TODO fase 3: completar con ip y user_agent de la petición y la consulta de historial.
+# Texto de cada acción de B13 para el tablero y el historial.
+ETIQUETAS_ACCION: dict[str, str] = {
+    "LOGIN_OK": "Inició sesión",
+    "LOGIN_FAIL": "Intento fallido de inicio de sesión",
+    "LOGOUT": "Cerró sesión",
+    "PASSWORD_CAMBIO": "Cambió su contraseña",
+    "USUARIO_CREAR": "Creó un usuario",
+    "USUARIO_EDITAR": "Editó un usuario",
+    "USUARIO_DESACTIVAR": "Activó o desactivó un usuario",
+    "USUARIO_RESET_PASSWORD": "Restableció una contraseña",
+    "CATALOGO_CREAR": "Agregó un valor de catálogo",
+    "CATALOGO_EDITAR": "Editó un valor de catálogo",
+    "CATALOGO_DESACTIVAR": "Desactivó un valor de catálogo",
+    "CARGA_PREVIA": "Preparó una vista previa de carga",
+    "CARGA_DIARIA_CONFIRMADA": "Confirmó una carga diaria",
+    "CARGA_HISTORICA_CONFIRMADA": "Confirmó una carga histórica",
+    "CARGA_CANCELADA": "Canceló una carga",
+    "MOV_EDITAR": "Editó datos del banco",
+    "MOV_ELIMINAR": "Eliminó el movimiento",
+    "MOV_RESTAURAR": "Restauró el movimiento",
+    "ASIG_EDITAR": "Clasificó",
+    "ASIG_SEPARAR": "Separó la cuenta",
+    "MOV_POR_CONFIRMAR": "Cambió Por confirmar",
+    "COMENTARIO_CREAR": "Comentó",
+    "COMENTARIO_ANULAR": "Anuló un comentario",
+    "CONFIRMAR_MONTO": "Confirmó el monto",
+    "REABRIR_CONFIRMACION": "Reabrió la confirmación",
+    "EXPORTAR": "Exportó a Excel",
+    "ACCESO_DENEGADO": "Acceso denegado",
+}
+
+
+def etiqueta_accion(accion: str) -> str:
+    """Texto legible de una acción; si no se conoce, el código tal cual."""
+    return ETIQUETAS_ACCION.get(accion, accion)
 
 
 def _a_json(datos: dict[str, Any] | None) -> str | None:

@@ -5,10 +5,13 @@
 <article class="panel-registro">
   <header>
     <strong>Movimiento {{ m.id }}{% if fila.num_asignaciones > 1 %}, parte {{ a.orden }} de {{ fila.num_asignaciones }}{% endif %}</strong>
+    {% if m.monto_confirmado %}
+    <p class="insignia-confirmado"><strong>Confirmado</strong> · {{ m.correo_confirmacion_asunto or "" }} · {{ confirmado_por.nombre_completo if confirmado_por else "" }} · {{ m.confirmado_en | hora_local }}</p>
+    {% endif %}
     {% if m.eliminado %}<p class="aviso-error">Registro eliminado{% if m.motivo_eliminacion %}: {{ m.motivo_eliminacion }}{% endif %}.</p>{% endif %}
     <nav class="pestanas" aria-label="Pestañas del registro">
       <ul>
-        {% for clave, titulo in (("detalle", "Detalle"), ("separacion", "Separación"), ("comentarios", "Comentarios"), ("historial", "Historial")) %}
+        {% for clave, titulo in (("detalle", "Detalle"), ("separacion", "Separación"), ("comentarios", "Comentarios"), ("confirmacion", "Confirmación"), ("historial", "Historial")) %}
         <li><a href="{{ base }}?pestana={{ clave }}" hx-get="{{ base }}?pestana={{ clave }}" hx-target="#panel" hx-swap="innerHTML"{% if pestana == clave %} aria-current="page"{% endif %}>{{ titulo }}</a></li>
         {% endfor %}
       </ul>
@@ -21,5 +24,6 @@
   {% if pestana == "detalle" %}{% include "registros/_detalle.html" %}
   {% elif pestana == "separacion" %}{% include "registros/_separacion.html" %}
   {% elif pestana == "comentarios" %}{% include "registros/_comentarios.html" %}
+  {% elif pestana == "confirmacion" %}{% include "registros/_confirmacion.html" %}
   {% else %}{% include "registros/_historial.html" %}{% endif %}
 </article>

@@ -5,7 +5,7 @@
 <ul class="actividad">
   {% for f in filas %}{% set h = f.auditoria %}
   <li>
-    <small>{{ h.ocurrido_en | hora_local }}</small> · {{ h.username or "sistema" }} · {{ h.accion }}
+    <small>{{ h.ocurrido_en | hora_local }}</small> · {{ h.username or "sistema" }} · {{ h.accion | accion }}
     {% if f.asignacion_id %}· <a href="/registros/{{ f.asignacion_id }}">Movimiento {{ h.movimiento_id }}</a>{% else %}· Movimiento {{ h.movimiento_id }}{% endif %}
   </li>
   {% endfor %}

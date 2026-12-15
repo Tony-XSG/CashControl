@@ -1,0 +1,40 @@
+{# Pestaña Confirmación (B8.4 y B14). El correo se copia; su texto no se guarda. #}
+{%- set pl = plantilla -%}
+{% if m.monto_confirmado %}
+<h3>Monto confirmado</h3>
+<dl class="datos">
+  <dt>Asunto del correo enviado</dt><dd>{{ m.correo_confirmacion_asunto or "" }}</dd>
+  <dt>Confirmó</dt><dd>{{ confirmado_por.nombre_completo if confirmado_por else "" }}</dd>
+  <dt>Fecha</dt><dd>{{ m.confirmado_en | hora_local }}</dd>
+</dl>
+{% if editable and ctx.puede("confirmaciones.reabrir") %}
+<details class="edicion">
+  <summary>Reabrir confirmación</summary>
+  <form method="post" action="{{ base }}/reabrir" hx-post="{{ base }}/reabrir" hx-target="#panel" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300"></textarea></label>
+    <button type="submit" class="secondary">Reabrir</button>
+  </form>
+</details>
+{% endif %}
+{% elif pl.faltantes %}
+<h3>Faltan datos para generar el correo</h3>
+<ul class="aviso-error">{% for f in pl.faltantes %}<li>{{ f }}</li>{% endfor %}</ul>
+<p>Completa LoB e Insured en la pestaña Detalle (o en Separación si el movimiento tiene partes).</p>
+{% else %}
+<h3>Correo de confirmación</h3>
+<div class="correo" data-correo>
+  <label>Nombre del destinatario <input type="text" maxlength="120" data-destinatario autocomplete="off"></label>
+  <div class="correo-html" data-correo-html>{{ pl.html | safe }}</div>
+  <pre class="correo-texto" data-correo-texto hidden>{{ pl.texto }}</pre>
+  <button type="button" class="secondary" data-copiar-correo>Copiar correo</button>
+  <span class="copiado" data-copiado aria-live="polite"></span>
+</div>
+{% if editable and ctx.puede("confirmaciones.confirmar") %}
+<form method="post" action="{{ base }}/confirmar" hx-post="{{ base }}/confirmar" hx-target="#panel" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label>Asunto del correo enviado (5 a 500 caracteres) <input name="asunto" required minlength="5" maxlength="500" value="{{ v.asunto or '' }}"></label>
+  <button type="submit">Marcar monto como confirmado</button>
+</form>
+{% endif %}
+{% endif %}

@@ -81,7 +81,11 @@
   </div>
 </form>
 
-<p class="resumen">{{ pagina.total }} registro(s). Página {{ pagina.pagina }} de {{ pagina.paginas }}.</p>
+{% if aviso %}<p class="aviso-error" role="alert">{{ aviso }}</p>{% endif %}
+<div class="acciones">
+  <p class="resumen">{{ pagina.total }} registro(s). Página {{ pagina.pagina }} de {{ pagina.paginas }}.</p>
+  {% if puede_exportar %}<a href="{{ url_exportar }}" role="button" class="secondary outline" download>Exportar a Excel</a>{% endif %}
+</div>
 
 <div class="registros">
   <div class="tabla">

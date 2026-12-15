@@ -121,6 +121,7 @@
   {% if m.eliminado %}
   <form method="post" action="{{ base }}/restaurar" hx-post="{{ base }}/restaurar" hx-target="#panel" hx-swap="innerHTML">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
     <button type="submit">Restaurar movimiento</button>
   </form>
   {% else %}
@@ -130,6 +131,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
       <p class="nota">Se conserva todo y se puede restaurar. Sigue contando como existente en las cargas diarias.</p>
       <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300"></textarea></label>
+      <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
       <button type="submit" class="secondary">Eliminar</button>
     </form>
   </details>

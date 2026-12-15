@@ -19,6 +19,7 @@ from app.services.comentarios_service import DatosComentario
 from app.services.registro_service import DatosBanco, DatosClasificacion
 from app.services.separacion_service import ParteEntrada
 from app.services.validacion import ErrorEdicion
+from tests.conftest import PASSWORD_PRUEBA
 from tests.integration.edicion_comun import preparar, usuario
 from tests.integration.test_carga_diaria import _cargar, _previa, archivo, fila_banco
 from tests.sinteticos import crear_movimiento
@@ -231,16 +232,21 @@ def test_eliminar_exige_motivo_y_restaurar_audita(web) -> None:
     cat = preparar(web)
     admin = web.con_sesion("admin_bancos")
     url = f"/registros/{cat['asig']}"
-    respuesta = _post(web, admin, url + "/eliminar", {"motivo": ""})
+    clave = {"mi_password": PASSWORD_PRUEBA}
+    respuesta = _post(web, admin, url + "/eliminar", {"motivo": "", **clave})
     assert respuesta.status_code == 400
-    assert _post(web, admin, url + "/eliminar", {"motivo": MOTIVO}).status_code == 303
+    # B10.14: eliminar y restaurar exigen volver a escribir la contraseña propia.
+    respuesta = _post(web, admin, url + "/eliminar", {"motivo": MOTIVO, "mi_password": "otra"})
+    assert respuesta.status_code == 400 and "Tu contraseña no es correcta." in respuesta.text
+    assert _post(web, admin, url + "/eliminar", {"motivo": MOTIVO, **clave}).status_code == 303
     with web.fabrica() as s:
         m = s.get(Movimiento, cat["mov"])
         assert m.eliminado and m.motivo_eliminacion == MOTIVO and m.eliminado_por_id
     # Analista y lectura ya no lo ven; el administrador sí, con el botón Restaurar.
     assert web.con_sesion("analista").get(url).status_code == 404
     assert "Restaurar movimiento" in admin.get(url).text
-    assert _post(web, admin, url + "/restaurar").status_code == 303
+    assert _post(web, admin, url + "/restaurar").status_code == 400
+    assert _post(web, admin, url + "/restaurar", clave).status_code == 303
     with web.fabrica() as s:
         m = s.get(Movimiento, cat["mov"])
         assert not m.eliminado and m.motivo_eliminacion is None

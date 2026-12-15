@@ -74,3 +74,10 @@ tr.eliminado td { text-decoration: line-through; }
 .comentario.anulado { opacity: 0.7; }
 .comentario.anulado .texto-comentario { text-decoration: line-through; }
 .texto-comentario { white-space: pre-wrap; }
+
+/* Confirmación (B8.4, B14) */
+.insignia-confirmado { color: var(--color-aplicado); border: 1px solid var(--color-aplicado); border-radius: 4px; padding: 0.25rem 0.5rem; margin: 0.5rem 0; }
+.correo { border: 1px solid #d0d5dd; padding: 0.75rem; margin-bottom: 1rem; }
+.correo-html table { width: auto; }
+.correo-html th, .correo-html td { border: 1px solid #98a2b3; padding: 0.25rem 0.5rem; }
+.copiado { margin-left: 0.75rem; color: var(--color-aplicado); }

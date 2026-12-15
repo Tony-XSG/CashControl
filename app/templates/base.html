@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}">
   <script src="{{ url_for('static', path='vendor/htmx.min.js').path }}" defer></script>
   <script src="{{ url_for('static', path='js/separacion.js').path }}" defer></script>
+  <script src="{{ url_for('static', path='js/copiar_correo.js').path }}" defer></script>
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf} | tojson }}'>
   <header class="barra">

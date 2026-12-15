@@ -2,6 +2,19 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.8.0] - 2026-12-15 — Fase 7: confirmación de monto y exportación
+
+### Agregado
+- `app/services/confirmacion_service.py`: confirmar el monto con el asunto del correo enviado y reabrir con motivo (K1 a K7 de B8.4), con auditoría CONFIRMAR_MONTO y REABRIR_CONFIRMACION.
+- Pestaña Confirmación con la plantilla de B14 en HTML y texto plano, e insignia Confirmado en el panel para todos los roles.
+- `app/static/js/copiar_correo.js`: botón Copiar correo con `navigator.clipboard.write` (HTML y texto) y respaldo con `execCommand("copy")`; muestra «Copiado» 2 segundos.
+- Exportar a Excel desde Registros (permiso `registros.exportar`): lo filtrado en formato CC, máximo 100 000 filas, con auditoría EXPORTAR y archivo temporal que se borra al enviarlo.
+- Pruebas P17, P21 (pantalla de exportación) y P24.
+
+### Cambiado
+- Eliminar y restaurar movimientos piden la contraseña del administrador (B10.14; faltaba en la fase 6).
+- El tablero y el historial muestran las acciones con texto legible.
+
 ## [0.7.0] - 2026-12-15 — Fase 6: separación de cuentas y comentarios
 
 ### Agregado

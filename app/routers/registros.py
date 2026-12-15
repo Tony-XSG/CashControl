@@ -1,27 +1,47 @@
 """Pantalla Registros, panel lateral del registro y lectura de filtros de la URL."""
 
+import os
+import secrets
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 from starlette.datastructures import QueryParams
 from starlette.responses import Response
 
+from app import reloj
+from app.config import obtener_configuracion
+from app.exporters import excel_cc
+from app.importers import excel_lector
 from app.models.catalogos import CatLob, CatOwner, CatReferenciaAdicional, CatStatus
+from app.models.usuarios import Usuario
 from app.plantillas import render
 from app.security.entradas import tiene_caracteres_control
 from app.security.permisos import Contexto, Db, requiere_permiso
-from app.services import calculos, comentarios_service, movimientos_service, registro_service
+from app.services import (
+    auditoria_service,
+    auth_service,
+    calculos,
+    comentarios_service,
+    confirmacion_service,
+    movimientos_service,
+    registro_service,
+)
 from app.services.movimientos_service import CLAVES_ORDEN, TAMANOS_PAGINA, Filtros
 from app.services.normalizacion import texto_decimal
 
 router = APIRouter(prefix="/registros")
 Lector = Annotated[Contexto, Depends(requiere_permiso("registros.ver"))]
 PERMISO_ELIMINADOS = "registros.eliminar"
+PERMISO_EXPORTAR = "registros.exportar"
+Exportador = Annotated[Contexto, Depends(requiere_permiso(PERMISO_EXPORTAR))]
 
 
 @dataclass(frozen=True)
@@ -160,9 +180,13 @@ def _catalogo(db: Session, modelo: type) -> list:  # type: ignore[type-arg]
 # --- Rutas ------------------------------------------------------------------------------
 
 
-@router.get("")
-def listar(request: Request, ctx: Lector, db: Db) -> Response:
-    """Tabla de asignaciones con filtros, orden y paginación."""
+def _pantalla_lista(
+    request: Request,
+    ctx: Contexto,
+    db: Session,
+    aviso: str | None = None,
+    status_code: int = 200,
+) -> Response:
     q = request.query_params
     filtros = leer_filtros(q, ctx.puede(PERMISO_ELIMINADOS))
     p = calculos.parametros_actuales()
@@ -181,11 +205,61 @@ def listar(request: Request, ctx: Lector, db: Db) -> Response:
         "bandas": OPCIONES_BANDING,
         "tamanos": TAMANOS_PAGINA,
         "puede_eliminados": ctx.puede(PERMISO_ELIMINADOS),
+        "puede_exportar": ctx.puede(PERMISO_EXPORTAR),
+        "url_exportar": "/registros/exportar?" + urlencode(list(q.multi_items())),
+        "aviso": aviso,
     }
-    return render(request, "registros/lista.html", datos)
+    return render(request, "registros/lista.html", datos, status_code=status_code)
 
 
-PESTANAS = ("detalle", "separacion", "comentarios", "historial")
+@router.get("")
+def listar(request: Request, ctx: Lector, db: Db) -> Response:
+    """Tabla de asignaciones con filtros, orden y paginación."""
+    return _pantalla_lista(request, ctx, db)
+
+
+@router.get("/exportar")
+def exportar(request: Request, ctx: Exportador, db: Db) -> Response:
+    """Exporta lo filtrado en el formato de la hoja CC (B7, B12), máximo 100000 filas."""
+    q = request.query_params
+    filtros = leer_filtros(q, ctx.puede(PERMISO_ELIMINADOS))
+    p = calculos.parametros_actuales()
+    total = movimientos_service.contar(db, filtros, p)
+    if total > excel_cc.MAX_FILAS_EXPORTACION:
+        aviso = (
+            f"Hay {total:,} registros con estos filtros y el máximo para exportar es "
+            f"{excel_cc.MAX_FILAS_EXPORTACION:,}. Agrega filtros e inténtalo otra vez."
+        )
+        return _pantalla_lista(request, ctx, db, aviso=aviso, status_code=400)
+    ruta = excel_lector.directorio_temporal() / f"{secrets.token_hex(16)}.xlsx"
+    try:
+        filas = excel_cc.exportar(db, ruta, filtros, p)
+        os.chmod(ruta, 0o600)
+        cliente = auth_service.cliente_de(request)
+        auditoria_service.registrar(
+            db,
+            "EXPORTAR",
+            usuario=ctx.usuario,
+            detalle=f"{filas} filas; filtros: {urlencode(list(q.multi_items()))}",
+            ip=cliente.ip,
+            user_agent=cliente.user_agent,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        excel_lector.borrar_temporal(ruta)
+        raise
+    zona = ZoneInfo(obtener_configuracion().APP_TIMEZONE)
+    marca = reloj.ahora().astimezone(zona).strftime("%Y%m%d_%H%M%S")
+    return FileResponse(
+        ruta,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename=f"registros_{marca}.xlsx",
+        background=BackgroundTask(excel_lector.borrar_temporal, ruta),
+    )
+
+
+PESTANAS = ("detalle", "separacion", "comentarios", "confirmacion", "historial")
 
 
 def _activos_y_usados(db: Session, modelo: type, usados: set[int | None]) -> list:  # type: ignore[type-arg]
@@ -254,7 +328,10 @@ def mostrar_panel(
     if pestana == "comentarios":
         datos["comentarios"] = comentarios_service.listar(db, asignacion_id, con_anulados)
         datos.update(comentarios_service.opciones(db))
-    # TODO fase siguiente: pestaña Confirmación (B8.4 y B14).
+    if pestana == "confirmacion":
+        datos["plantilla"] = confirmacion_service.generar(db, fila.movimiento)
+    confirmado_por = fila.movimiento.confirmado_por_id
+    datos["confirmado_por"] = db.get(Usuario, confirmado_por) if confirmado_por else None
     plantilla = (
         "registros/panel.html" if request.headers.get("HX-Request") else "registros/detalle.html"
     )
