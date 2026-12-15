@@ -118,6 +118,8 @@ bash (macOS o Linux):
 - `scripts.crear_admin` pide usuario, nombre, correo y contraseña (sin eco). La contraseña debe
   tener al menos 12 caracteres, letras y números, ser distinta del usuario y del correo y no estar
   en `seeds/passwords_comunes.txt`.
+- Las LoB salen de `seeds/cat_lob.txt` (58 valores). Para desactivar, sin borrar, las LoB que
+  ya no estén en esa lista, agrega `--depurar-lob` (solo hace falta una vez).
 - Solo roles y permisos: `python -m seeds.roles_permisos`.
 
 Para revertir todas las tablas (borra los datos):

@@ -8,11 +8,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.auditoria import Auditoria
-from app.models.catalogos import CATALOGOS, CatReferenciaAdicional, CatStopper
+from app.models.catalogos import CATALOGOS, CatLob, CatReferenciaAdicional, CatStopper
 from seeds.catalogos_desde_excel import (
     ErrorGuia,
     deducir_periodo,
+    desactivar_fuera_de_lista,
     leer_guia,
+    leer_lista_lob,
     limpiar_valor,
     sembrar_catalogos,
 )
@@ -45,7 +47,7 @@ def test_lee_la_guia(tmp_path: Path) -> None:
     """Extrae valores distintos, corrige errores y deduce periodos."""
     datos = leer_guia(_crear_guia(tmp_path / "guia.xlsx"))
     valores = {tabla: [v.valor for v in lista] for tabla, lista in datos.items()}
-    assert valores["cat_lob"] == ["Autos", "Vida", "Daños"]
+    assert valores["cat_lob"] == leer_lista_lob()  # La hoja ya no define cat_lob.
     assert valores["cat_stopper"] == ["Falta de registro", "Sin soporte"]
     assert valores["cat_dependency"] == ["Broker", "Control Desk", "UW"]
     assert valores["cat_status"] == ["Abierto", "Stopped", "Conciliado"]
@@ -64,7 +66,7 @@ def test_sembrar_dos_veces_no_duplica(tmp_path: Path, sesion: Session) -> None:
     segunda = sembrar_catalogos(sesion, datos)
     sesion.commit()
     total = sum(creados for creados, _ in primera.values())
-    assert total == 3 + 2 + 3 + 3 + 2 + 4 + 2
+    assert total == 58 + 2 + 3 + 3 + 2 + 4 + 2
     assert all(creados == 0 for creados, _ in segunda.values())
     for tabla, modelo in CATALOGOS.items():
         cuenta = sesion.scalar(select(func.count()).select_from(modelo))
@@ -106,3 +108,32 @@ def test_limpiar_valor() -> None:
     assert limpiar_valor("  a   b ") == "a b"
     assert limpiar_valor("   ") is None
     assert limpiar_valor(12.0) == "12"
+
+
+def test_lista_oficial_de_lob() -> None:
+    """seeds/cat_lob.txt tiene 58 valores distintos."""
+    lob = leer_lista_lob()
+    assert len(lob) == 58
+    assert len({v.lower() for v in lob}) == 58
+    assert lob.count("A&H APAC") == 1
+
+
+def test_depurar_lob_desactiva_sin_borrar(tmp_path: Path, sesion: Session) -> None:
+    """Las LoB que no están en la lista quedan inactivas y auditadas; nada se borra."""
+    sesion.add_all([CatLob(valor="LoB Vieja"), CatLob(valor="avn")])
+    sesion.commit()
+    datos = leer_guia(_crear_guia(tmp_path / "guia.xlsx"))
+    sembrar_catalogos(sesion, datos)
+    lista = [v.valor for v in datos["cat_lob"]]
+    assert desactivar_fuera_de_lista(sesion, "cat_lob", lista) == 1
+    sesion.commit()
+    vieja = sesion.scalar(select(CatLob).where(CatLob.valor == "LoB Vieja"))
+    assert vieja is not None and vieja.activo is False
+    assert sesion.scalar(select(func.count()).select_from(CatLob)) == 59
+    activos = sesion.scalar(select(func.count()).select_from(CatLob).where(CatLob.activo))
+    assert activos == 58
+    assert desactivar_fuera_de_lista(sesion, "cat_lob", lista) == 0
+    desactivaciones = sesion.scalar(
+        select(func.count()).select_from(Auditoria).where(Auditoria.accion == "CATALOGO_DESACTIVAR")
+    )
+    assert desactivaciones == 1

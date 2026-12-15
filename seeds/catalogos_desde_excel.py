@@ -23,8 +23,8 @@ HOJA_CC = "CC"
 FILAS_BUSQUEDA_ENCABEZADO = 15
 
 # Encabezado normalizado de la hoja Catalogos -> tabla destino.
+# cat_lob ya no sale de la hoja: viene de seeds/cat_lob.txt (ver DECISIONES).
 COLUMNAS_CATALOGOS: dict[str, str] = {
-    "lineas de negocio lob": "cat_lob",
     "stopper": "cat_stopper",
     "dependency": "cat_dependency",
     "status": "cat_status",
@@ -41,6 +41,8 @@ NEXT_ACTION_INICIAL: tuple[str, ...] = (
     "Validar sobrepago con UW",
     "Devolver pago erróneo",
 )
+
+RUTA_LOB = Path(__file__).resolve().parent / "cat_lob.txt"
 
 SIN_COMPROBANTE = "sin comprobante"
 PATRON_PERIODO = re.compile(r"(\d{2})-(\d{2})$")
@@ -163,9 +165,16 @@ def leer_referencias_adicionales(filas: list[tuple[object, ...]]) -> list[str]:
     return _distintos(valores)
 
 
+def leer_lista_lob(ruta: Path = RUTA_LOB) -> list[str]:
+    """Lee la lista oficial de LoB: una por línea, sin comentarios ni repetidos."""
+    lineas = ruta.read_text(encoding="utf-8").splitlines()
+    return _distintos(limpiar_valor(x) for x in lineas if not x.lstrip().startswith("#"))
+
+
 def leer_guia(ruta: Path) -> dict[str, list[ValorCatalogo]]:
     """Devuelve los valores semilla de los siete catálogos a partir de la guía."""
     catalogos = leer_hoja_catalogos(_filas(ruta, HOJA_CATALOGOS))
+    catalogos["cat_lob"] = leer_lista_lob()
     resultado = {
         tabla: [ValorCatalogo(v, i) for i, v in enumerate(valores, start=1)]
         for tabla, valores in catalogos.items()
@@ -213,3 +222,30 @@ def sembrar_catalogos(
             creados += 1
         resumen[tabla] = (creados, len(valores) - creados)
     return resumen
+
+
+def desactivar_fuera_de_lista(sesion: Session, tabla: str, valores: list[str]) -> int:
+    """Desactiva (sin borrar) los valores activos de un catálogo que no están en la lista.
+
+    Se usa una sola vez para depurar cat_lob; la siembra normal nunca desactiva nada,
+    para no tocar los valores que el administrador agregue después. No hace commit.
+    """
+    modelo = CATALOGOS[tabla]
+    permitidos = {v.lower() for v in valores}
+    desactivados = 0
+    for fila in sesion.scalars(select(modelo).where(modelo.activo.is_(True))):
+        if fila.valor.lower() in permitidos:
+            continue
+        fila.activo = False
+        sesion.flush()
+        auditoria_service.registrar(
+            sesion,
+            "CATALOGO_DESACTIVAR",
+            entidad=tabla,
+            entidad_id=fila.id,
+            antes={"activo": True},
+            despues={"activo": False},
+            detalle="Depuración con la lista oficial",
+        )
+        desactivados += 1
+    return desactivados
