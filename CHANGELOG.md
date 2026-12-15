@@ -2,6 +2,16 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.7.0] - 2026-12-15 — Fase 6: separación de cuentas y comentarios
+
+### Agregado
+- `app/services/separacion_service.py`: separación atómica con las reglas S1 a S13 de B8.2 y auditoría ASIG_SEPARAR con antes y después.
+- `app/services/comentarios_service.py`: comentarios con las reglas C1 a C11 de B8.3 (responsable y fecha del servidor, solo valores activos, anulación con motivo).
+- `app/services/registro_service.py`: clasificación (ASIG_EDITAR), Por confirmar (MOV_POR_CONFIRMAR), edición de datos del banco con motivo (MOV_EDITAR, B8.5), eliminar y restaurar (MOV_ELIMINAR, MOV_RESTAURAR, B8.6).
+- Panel del registro con las pestañas Separación (calculadora en vivo en `app/static/js/separacion.js`) y Comentarios, y formularios de clasificación, datos del banco, Por confirmar, eliminar y restaurar según permisos.
+- `leer_monto_captura`: montos escritos por una persona (1234.56 o 1,234.56, máximo dos decimales).
+- Pruebas P15, P16, P12 (eliminando desde el servicio) y P22 para los servicios de esta fase.
+
 ## [0.6.0] - 2026-12-15 — Fase 5: carga diaria
 
 ### Agregado

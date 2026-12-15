@@ -1,0 +1,70 @@
+{# Pestaña Separación (B8.2): el servidor valida; la calculadora solo ayuda. #}
+{%- set puede = editable and ctx.puede("asignaciones.editar") and not m.monto_confirmado -%}
+{%- macro fila_parte(f, numero) -%}
+<tr class="parte">
+  <td class="numero-parte">{{ numero }}<input type="hidden" name="parte_id" value="{{ f.parte_id }}"></td>
+  <td><select name="lob_id" aria-label="LoB"><option value="">(sin LoB)</option>
+    {% for l in lobs %}<option value="{{ l.id }}"{% if l.id | string == f.lob_id | string %} selected{% endif %}>{{ l.valor }}</option>{% endfor %}
+  </select></td>
+  <td><select name="es_prima" aria-label="Prima"><option value="">(vacío)</option>
+    {% for op in ("Prima", "No Prima") %}<option{% if op == f.es_prima %} selected{% endif %}>{{ op }}</option>{% endfor %}
+  </select></td>
+  <td><select name="referencia_adicional_id" aria-label="Additional Reference"><option value="">(ninguna)</option>
+    {% for r in referencias %}<option value="{{ r.id }}"{% if r.id | string == f.referencia_adicional_id | string %} selected{% endif %}>{{ r.valor }}</option>{% endfor %}
+  </select></td>
+  <td><select name="sin_comprobante" aria-label="Sin comprobante"><option value="0">No</option><option value="1"{% if f.sin_comprobante == "1" %} selected{% endif %}>Sí</option></select></td>
+  <td><input name="policy_number" maxlength="100" aria-label="Policy Number" value="{{ f.policy_number }}"></td>
+  <td><input name="insured" maxlength="300" aria-label="Insured" value="{{ f.insured }}"></td>
+  <td><input name="monto" class="monto-parte" inputmode="decimal" required aria-label="Monto" value="{{ f.monto }}"></td>
+  <td class="botones-parte">
+    <button type="button" class="secondary outline" data-accion="resto">Asignar el resto a esta parte</button>
+    <button type="button" class="secondary outline" data-accion="quitar-parte">Quitar parte</button>
+  </td>
+</tr>
+{%- endmacro -%}
+<h3>Separación de cuentas</h3>
+{% if m.monto_confirmado %}<p class="aviso-error">El monto ya fue confirmado por correo. Reabre la confirmación para modificar la separación.</p>{% endif %}
+{% if puede %}
+<form method="post" action="{{ base }}/separacion" hx-post="{{ base }}/separacion" hx-target="#panel" hx-swap="innerHTML" class="separacion" data-original="{{ m.monto_original_centavos }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <dl class="cifras" aria-live="polite">
+    <dt>Monto original</dt><dd class="numero" data-cifra="original">{{ m.monto_original_centavos | monto }}</dd>
+    <dt>Suma actual</dt><dd class="numero" data-cifra="suma">{{ m.monto_original_centavos | monto }}</dd>
+    <dt>Diferencia</dt><dd class="numero" data-cifra="diferencia">0.00</dd>
+  </dl>
+  <p class="nota">Con 2 o más partes, cada parte exige LoB e Insured. Montos con máximo dos decimales (1234.56 o 1,234.56), del mismo signo que el original y distintos de cero.</p>
+  <div class="tabla">
+  <table>
+    <thead><tr><th>#</th><th>LoB</th><th>Prima</th><th>Additional Reference</th><th>Sin comprobante</th><th>Policy Number</th><th>Insured</th><th>Monto</th><th></th></tr></thead>
+    <tbody class="partes">
+    {% for f in filas_separacion %}{{ fila_parte(f, loop.index) }}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <template class="plantilla-parte">{{ fila_parte({"parte_id": "", "lob_id": "", "es_prima": "", "referencia_adicional_id": "", "sin_comprobante": "0", "policy_number": "", "insured": "", "monto": ""}, "") }}</template>
+  <div class="acciones">
+    <button type="button" class="secondary" data-accion="agregar-parte">Agregar parte</button>
+    <button type="button" class="secondary" data-accion="quitar-separacion">Quitar separación</button>
+  </div>
+  {% if con_comentarios %}
+  <label>Si quitas una parte con comentarios, muévelos a la parte
+    <select name="mover_comentarios_a_asignacion_id">
+      <option value="">(elige una parte que se conserva)</option>
+      {% for p in partes %}<option value="{{ p.id }}"{% if v.mover_a == p.id | string %} selected{% endif %}>Parte {{ p.orden }}{% if p.insured %}: {{ p.insured }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label><input type="checkbox" name="aceptar_identicas" value="1"{% if v.aceptar_identicas %} checked{% endif %}> Hay partes idénticas y son correctas</label>
+  <button type="submit" data-guardar>Guardar separación</button>
+</form>
+{% else %}
+<table>
+  <thead><tr><th>#</th><th>LoB</th><th>Insured</th><th>Policy Number</th><th>Amount</th></tr></thead>
+  <tbody>
+  {% for p in partes %}
+  <tr><td>{{ p.orden }}</td><td>{% for l in lobs if l.id == p.lob_id %}{{ l.valor }}{% endfor %}</td><td>{{ p.insured or "" }}</td><td>{{ p.policy_number or "" }}</td><td class="numero">{{ p.monto_centavos | monto }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p>Monto original: <span class="numero">{{ m.monto_original_centavos | monto }}</span></p>
+{% endif %}

@@ -1,0 +1,334 @@
+"""Acciones del panel del registro: clasificar, separar, comentar, Por confirmar, editar datos
+del banco, eliminar y restaurar. El servidor valida todo; la pantalla solo ayuda."""
+
+from collections.abc import Callable
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy.orm import Session
+from starlette.datastructures import FormData
+from starlette.responses import Response
+
+from app.models.movimientos import Asignacion
+from app.routers.registros import mostrar_panel
+from app.security.permisos import Contexto, Db, requiere_permiso
+from app.services import (
+    auth_service,
+    comentarios_service,
+    registro_service,
+    separacion_service,
+)
+from app.services.comentarios_service import DatosComentario
+from app.services.registro_service import DatosBanco, DatosClasificacion
+from app.services.separacion_service import ParteEntrada
+from app.services.validacion import ErrorEdicion
+
+router = APIRouter(prefix="/registros")
+
+
+def _con(permiso: str) -> Any:
+    return Annotated[Contexto, Depends(requiere_permiso(permiso))]
+
+
+Clasificador = _con("asignaciones.editar")
+Marcador = _con("registros.marcar_por_confirmar")
+Comentador = _con("comentarios.crear")
+Anulador = _con("comentarios.anular")
+EditorBanco = _con("registros.editar_banco")
+Eliminador = _con("registros.eliminar")
+
+
+def _id(valor: object) -> int | None:
+    """Id de catálogo o de registro; vacío es None."""
+    texto = str(valor or "").strip()
+    if texto == "":
+        return None
+    if not texto.isdigit() or len(texto) > 10:
+        raise ErrorEdicion("Valor de lista inválido.")
+    return int(texto)
+
+
+def _texto(form: FormData, campo: str) -> str:
+    valor = form.get(campo)
+    return valor if isinstance(valor, str) else ""
+
+
+def _si(form: FormData, campo: str) -> bool:
+    return _texto(form, campo) in ("1", "si", "on")
+
+
+def _fecha(texto: str) -> date | None:
+    texto = texto.strip()
+    if texto == "":
+        return None
+    try:
+        return date.fromisoformat(texto)
+    except ValueError as error:
+        raise ErrorEdicion("Fecha inválida (usa AAAA-MM-DD).") from error
+
+
+def _asignacion(db: Session, asignacion_id: int) -> Asignacion:
+    asignacion = db.get(Asignacion, asignacion_id)
+    if asignacion is None:
+        raise HTTPException(status_code=404)
+    return asignacion
+
+
+def _ejecutar(
+    request: Request,
+    ctx: Contexto,
+    db: Session,
+    asignacion_id: int,
+    pestana: str,
+    accion: Callable[[], int | None],
+    valores: dict[str, Any] | None = None,
+) -> Response:
+    """Ejecuta la acción en una transacción y responde.
+
+    Éxito: con HTMX, el panel con mensaje; sin HTMX, redirección (PRG).
+    Error: se deshace todo y se muestra el panel con los mensajes (400 sin HTMX).
+    La acción puede devolver otra asignación a mostrar (por ejemplo, tras separar).
+    """
+    try:
+        destino = accion() or asignacion_id
+        db.commit()
+    except ErrorEdicion as error:
+        db.rollback()
+        es_htmx = bool(request.headers.get("HX-Request"))
+        return mostrar_panel(
+            request,
+            ctx,
+            db,
+            asignacion_id,
+            pestana,
+            errores=error.errores,
+            valores=valores,
+            status_code=200 if es_htmx else 400,
+        )
+    if request.headers.get("HX-Request"):
+        return mostrar_panel(request, ctx, db, destino, pestana, mensaje="Cambios guardados.")
+    return RedirectResponse(f"/registros/{destino}?pestana={pestana}&guardado=1", status_code=303)
+
+
+# --- Clasificación y Por confirmar --------------------------------------------------------
+
+
+@router.post("/{asignacion_id}/clasificacion")
+async def clasificar(asignacion_id: int, request: Request, ctx: Clasificador, db: Db) -> Response:
+    """Guarda LoB, Prima, referencia adicional, sin comprobante, póliza y asegurado."""
+    _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        datos = DatosClasificacion(
+            lob_id=_id(form.get("lob_id")),
+            es_prima=_texto(form, "es_prima") or None,
+            referencia_adicional_id=_id(form.get("referencia_adicional_id")),
+            sin_comprobante=_si(form, "sin_comprobante"),
+            policy_number=_texto(form, "policy_number"),
+            insured=_texto(form, "insured"),
+        )
+        registro_service.editar_clasificacion(
+            db, asignacion_id, datos, ctx.usuario, auth_service.cliente_de(request)
+        )
+
+    return _ejecutar(
+        request, ctx, db, asignacion_id, "detalle", accion, {"clasificacion": dict(form)}
+    )
+
+
+@router.post("/{asignacion_id}/por-confirmar")
+async def por_confirmar(asignacion_id: int, request: Request, ctx: Marcador, db: Db) -> Response:
+    """Activa o quita la bandera Por Confirmar (K7)."""
+    asignacion = _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        registro_service.cambiar_por_confirmar(
+            db,
+            asignacion.movimiento_id,
+            _si(form, "valor"),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion)
+
+
+# --- Separación (B8.2) --------------------------------------------------------------------
+
+CAMPOS_PARTE = (
+    "parte_id",
+    "lob_id",
+    "es_prima",
+    "referencia_adicional_id",
+    "sin_comprobante",
+    "policy_number",
+    "insured",
+    "monto",
+)
+
+
+def leer_partes(form: FormData) -> list[ParteEntrada]:
+    """Partes del formulario: listas paralelas, una entrada por parte."""
+    listas = {c: [str(v) for v in form.getlist(c)] for c in CAMPOS_PARTE}
+    cantidad = len(listas["monto"])
+    if any(len(v) != cantidad for v in listas.values()):
+        raise ErrorEdicion("El formulario de separación está incompleto. Recarga la pestaña.")
+    if cantidad > separacion_service.MAX_PARTES:
+        raise ErrorEdicion(separacion_service.MSG_S1)
+    return [
+        ParteEntrada(
+            id=_id(listas["parte_id"][i]),
+            lob_id=_id(listas["lob_id"][i]),
+            es_prima=listas["es_prima"][i] or None,
+            referencia_adicional_id=_id(listas["referencia_adicional_id"][i]),
+            sin_comprobante=listas["sin_comprobante"][i] == "1",
+            policy_number=listas["policy_number"][i],
+            insured=listas["insured"][i],
+            monto=listas["monto"][i],
+        )
+        for i in range(cantidad)
+    ]
+
+
+def _valores_separacion(form: FormData) -> dict[str, Any]:
+    """Lo capturado, para volver a mostrarlo si hay errores."""
+    listas = {c: [str(v) for v in form.getlist(c)] for c in CAMPOS_PARTE}
+    cantidad = min((len(v) for v in listas.values()), default=0)
+    filas = [{c: listas[c][i] for c in CAMPOS_PARTE} for i in range(min(cantidad, 50))]
+    return {
+        "partes": filas,
+        "aceptar_identicas": _si(form, "aceptar_identicas"),
+        "mover_a": _texto(form, "mover_comentarios_a_asignacion_id"),
+    }
+
+
+@router.post("/{asignacion_id}/separacion")
+async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: Db) -> Response:
+    """Guarda la separación completa del movimiento (operación atómica)."""
+    asignacion = _asignacion(db, asignacion_id)
+    movimiento_id = asignacion.movimiento_id
+    form = await request.form()
+
+    def accion() -> int:
+        partes = separacion_service.guardar_separacion(
+            db,
+            movimiento_id,
+            leer_partes(form),
+            ctx.usuario,
+            aceptar_identicas=_si(form, "aceptar_identicas"),
+            mover_comentarios_a_asignacion_id=_id(form.get("mover_comentarios_a_asignacion_id")),
+            cliente=auth_service.cliente_de(request),
+        )
+        conservada = next((p for p in partes if p.id == asignacion_id), partes[0])
+        return conservada.id
+
+    return _ejecutar(
+        request, ctx, db, asignacion_id, "separacion", accion, _valores_separacion(form)
+    )
+
+
+# --- Comentarios (B8.3) -------------------------------------------------------------------
+
+
+@router.post("/{asignacion_id}/comentarios")
+async def comentar(asignacion_id: int, request: Request, ctx: Comentador, db: Db) -> Response:
+    """Crea un comentario. Responsable y fecha los asigna el servidor (C7)."""
+    _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        datos = DatosComentario(
+            status_id=_id(form.get("status_id")),
+            stopper_id=_id(form.get("stopper_id")),
+            dependency_id=_id(form.get("dependency_id")),
+            owner_id=_id(form.get("owner_id")),
+            next_action_id=_id(form.get("next_action_id")),
+            fecha_objetivo=_fecha(_texto(form, "fecha_objetivo")),
+            comentario=_texto(form, "comentario"),
+            soporte=_texto(form, "soporte"),
+        )
+        comentarios_service.crear(
+            db, asignacion_id, datos, ctx.usuario, auth_service.cliente_de(request)
+        )
+
+    return _ejecutar(
+        request, ctx, db, asignacion_id, "comentarios", accion, {"comentario": dict(form)}
+    )
+
+
+@router.post("/{asignacion_id}/comentarios/{comentario_id}/anular")
+async def anular_comentario(
+    asignacion_id: int, comentario_id: int, request: Request, ctx: Anulador, db: Db
+) -> Response:
+    """Anula un comentario con motivo (C11). No existe ruta para editarlo ni borrarlo."""
+    _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        comentarios_service.anular(
+            db,
+            comentario_id,
+            asignacion_id,
+            _texto(form, "motivo"),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    return _ejecutar(request, ctx, db, asignacion_id, "comentarios", accion)
+
+
+# --- Datos del banco, eliminar y restaurar (solo administrador) ---------------------------
+
+
+@router.post("/{asignacion_id}/banco")
+async def editar_banco(asignacion_id: int, request: Request, ctx: EditorBanco, db: Db) -> Response:
+    """Edita los campos del banco con motivo (B8.5)."""
+    asignacion = _asignacion(db, asignacion_id)
+    form = await request.form()
+    campos = {c: _texto(form, c) for c in DatosBanco.__dataclass_fields__}
+
+    def accion() -> None:
+        registro_service.editar_banco(
+            db,
+            asignacion.movimiento_id,
+            DatosBanco(**campos),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion, {"banco": campos})
+
+
+@router.post("/{asignacion_id}/eliminar")
+async def eliminar(asignacion_id: int, request: Request, ctx: Eliminador, db: Db) -> Response:
+    """Eliminación lógica con motivo (B8.6)."""
+    asignacion = _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        registro_service.eliminar(
+            db,
+            asignacion.movimiento_id,
+            _texto(form, "motivo"),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion)
+
+
+@router.post("/{asignacion_id}/restaurar")
+async def restaurar(asignacion_id: int, request: Request, ctx: Eliminador, db: Db) -> Response:
+    """Restaura un movimiento eliminado (B8.6)."""
+    asignacion = _asignacion(db, asignacion_id)
+
+    def accion() -> None:
+        registro_service.restaurar(
+            db, asignacion.movimiento_id, ctx.usuario, auth_service.cliente_de(request)
+        )
+
+    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion)

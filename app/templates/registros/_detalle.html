@@ -1,0 +1,137 @@
+  <h3>Datos del banco</h3>
+  <dl class="datos">
+    <dt>Post Date</dt><dd>{{ m.post_date.isoformat() }}</dd>
+    <dt>Account</dt><dd>{{ m.account if m.account is not none else "" }}</dd>
+    <dt>TRC Number</dt><dd>{{ m.trc_number or "" }}</dd>
+    <dt>Account Number</dt><dd>{{ m.account_number or "" }}</dd>
+    <dt>Account Type</dt><dd>{{ m.account_type or "" }}</dd>
+    <dt>Account Name</dt><dd>{{ m.account_name or "" }}</dd>
+    <dt>Reference</dt><dd>{{ m.reference or "" }}</dd>
+    <dt>Description</dt><dd>{{ m.descripcion_banco or "" }}</dd>
+    <dt>Type</dt><dd>{{ m.tipo_banco or "" }}</dd>
+    <dt>Text</dt><dd>{{ m.texto_banco or "" }}</dd>
+    <dt>Monto original</dt><dd class="numero">{{ m.monto_original_centavos | monto }} {{ m.moneda }}</dd>
+  </dl>
+  {% if editable and ctx.puede("registros.editar_banco") %}
+  {%- set vb = v.banco or {} -%}
+  <details class="edicion"{% if vb %} open{% endif %}>
+    <summary>Editar datos del banco</summary>
+    <form method="post" action="{{ base }}/banco" hx-post="{{ base }}/banco" hx-target="#panel" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <p class="nota">El cambio se audita y no altera la clave con la que se reconoce la fila en las cargas. El monto solo cambia si el movimiento tiene una sola parte y no está confirmado.</p>
+      <label>Post Date <input type="date" name="post_date" required value="{{ vb.post_date if vb else m.post_date.isoformat() }}"></label>
+      <label>Account <input name="account" inputmode="numeric" maxlength="4" value="{{ vb.account if vb else (m.account if m.account is not none else '') }}"></label>
+      {% for campo, maximo, titulo in campos_banco %}
+      <label>{{ titulo }} <input name="{{ campo }}" maxlength="{{ maximo }}" value="{{ vb[campo] if vb else (m[campo] or '') }}"></label>
+      {% endfor %}
+      <label>Monto original <input name="monto" inputmode="decimal" required value="{{ vb.monto if vb else (m.monto_original_centavos | monto) }}"></label>
+      <label>Motivo del cambio (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300">{{ vb.motivo if vb else '' }}</textarea></label>
+      <button type="submit">Guardar datos del banco</button>
+    </form>
+  </details>
+  {% endif %}
+  <h3>Asignación</h3>
+  <dl class="datos">
+    <dt>LoB</dt><dd>{{ fila.lob or "" }}</dd>
+    <dt>Prima</dt><dd>{{ a.es_prima or "" }}</dd>
+    <dt>Additional Reference</dt><dd>{{ fila.referencia_adicional or "" }}{% if a.sin_comprobante %} Sin comprobante{% endif %}</dd>
+    <dt>Policy Number</dt><dd>{{ a.policy_number or "" }}</dd>
+    <dt>Insured</dt><dd>{{ a.insured or "" }}</dd>
+    <dt>Amount</dt><dd class="numero">{{ a.monto_centavos | monto }}</dd>
+  </dl>
+  {% if editable and ctx.puede("asignaciones.editar") %}
+  {%- set vc = v.clasificacion or {} -%}
+  {%- set lob_sel = (vc.lob_id if vc else (a.lob_id or "")) | string -%}
+  {%- set ref_sel = (vc.referencia_adicional_id if vc else (a.referencia_adicional_id or "")) | string -%}
+  {%- set prima_sel = vc.es_prima if vc else (a.es_prima or "") -%}
+  <details class="edicion"{% if vc %} open{% endif %}>
+    <summary>Clasificar</summary>
+    <form method="post" action="{{ base }}/clasificacion" hx-post="{{ base }}/clasificacion" hx-target="#panel" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label>LoB
+        <select name="lob_id"><option value="">(sin LoB)</option>
+        {% for l in lobs %}<option value="{{ l.id }}"{% if l.id | string == lob_sel %} selected{% endif %}>{{ l.valor }}{% if not l.activo %} (inactivo){% endif %}</option>{% endfor %}
+        </select></label>
+      <label>Prima
+        <select name="es_prima"><option value="">(vacío)</option>
+        {% for op in ("Prima", "No Prima") %}<option{% if op == prima_sel %} selected{% endif %}>{{ op }}</option>{% endfor %}
+        </select></label>
+      <label>Additional Reference
+        <select name="referencia_adicional_id"><option value="">(ninguna)</option>
+        {% for r in referencias %}<option value="{{ r.id }}"{% if r.id | string == ref_sel %} selected{% endif %}>{{ r.valor }}{% if not r.activo %} (inactiva){% endif %}</option>{% endfor %}
+        </select></label>
+      <label><input type="checkbox" name="sin_comprobante" value="1"{% if (vc.sin_comprobante if vc else a.sin_comprobante) %} checked{% endif %}> Sin comprobante</label>
+      <label>Policy Number <input name="policy_number" maxlength="100" value="{{ vc.policy_number if vc else (a.policy_number or '') }}"></label>
+      <label>Insured <input name="insured" maxlength="300" value="{{ vc.insured if vc else (a.insured or '') }}"></label>
+      <button type="submit">Guardar clasificación</button>
+    </form>
+  </details>
+  {% endif %}
+  <h3>Campos calculados</h3>
+  <dl class="datos">
+    <dt>Estado</dt><dd><span class="estado estado-{{ c.estado | lower }}">{{ c.estado }}</span></dd>
+    <dt>Días</dt><dd>{{ c.dias }}</dd>
+    <dt>Banding</dt><dd>{{ c.banding }}</dd>
+    <dt>Comentario obligatorio</dt><dd>{{ c.comentario_obligatorio }}</dd>
+    <dt>Separación de cuentas</dt><dd class="numero">{{ c.separacion_centavos | monto if c.separacion_centavos is not none else "" }}</dd>
+    <dt>Sin comentario</dt><dd>{{ "Sí" if c.sin_comentario else "No" }}</dd>
+    <dt>Seguimiento vencido</dt><dd>{{ "Sí" if c.seguimiento_vencido else "No" }}</dd>
+  </dl>
+  <h3>Confirmación y revisión</h3>
+  <dl class="datos">
+    <dt>Por confirmar</dt><dd>{{ "Sí" if m.por_confirmar else "No" }}</dd>
+    <dt>Monto confirmado</dt><dd>{{ "Sí" if m.monto_confirmado else "No" }}{% if m.confirmado_en %} ({{ m.confirmado_en | hora_local }}){% endif %}</dd>
+    <dt>Correo de confirmación</dt><dd>{{ m.correo_confirmacion_asunto or "" }}</dd>
+    <dt>Requiere revisión</dt><dd>{{ "Sí" if m.requiere_revision else "No" }}{% if m.nota_revision %}: {{ m.nota_revision }}{% endif %}</dd>
+  </dl>
+  {% if editable and not m.monto_confirmado and ctx.puede("registros.marcar_por_confirmar") %}
+  <form method="post" action="{{ base }}/por-confirmar" hx-post="{{ base }}/por-confirmar" hx-target="#panel" hx-swap="innerHTML" class="en-linea">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="valor" value="{{ '0' if m.por_confirmar else '1' }}">
+    <button type="submit" class="secondary">{{ "Quitar Por confirmar" if m.por_confirmar else "Marcar Por confirmar" }}</button>
+  </form>
+  {% endif %}
+  {% if fila.ultimo %}{% set u = fila.ultimo %}
+  <h3>Último comentario</h3>
+  <dl class="datos">
+    <dt>Fecha</dt><dd>{{ u.comentario.fecha_comentario | hora_local }}</dd>
+    <dt>Status</dt><dd>{{ u.status or "" }}</dd>
+    <dt>Stopper</dt><dd>{{ u.stopper or "" }}</dd>
+    <dt>Dependency</dt><dd>{{ u.dependency or "" }}</dd>
+    <dt>Owner</dt><dd>{{ u.owner or "" }}</dd>
+    <dt>Next Action</dt><dd>{{ u.next_action or "" }}</dd>
+    <dt>Responsable</dt><dd>{{ u.autor or "" }}</dd>
+    <dt>Follow up Date / Target</dt><dd>{{ u.comentario.fecha_objetivo.isoformat() if u.comentario.fecha_objetivo else "" }}</dd>
+    <dt>Comentario</dt><dd>{{ u.comentario.comentario }}</dd>
+  </dl>
+  {% endif %}
+  {% if partes | length > 1 %}
+  <h3>Partes del movimiento</h3>
+  <table>
+    <thead><tr><th>Parte</th><th>LoB / Insured</th><th>Amount</th></tr></thead>
+    <tbody>
+    {% for parte in partes %}
+    <tr{% if parte.id == a.id %} aria-current="true"{% endif %}><td><a href="/registros/{{ parte.id }}" hx-get="/registros/{{ parte.id }}" hx-target="#panel" hx-swap="innerHTML">{{ parte.orden }}</a></td><td>{{ parte.insured or "" }}</td><td class="numero">{{ parte.monto_centavos | monto }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if ctx.puede("registros.eliminar") %}
+  <h3>Eliminar o restaurar</h3>
+  {% if m.eliminado %}
+  <form method="post" action="{{ base }}/restaurar" hx-post="{{ base }}/restaurar" hx-target="#panel" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button type="submit">Restaurar movimiento</button>
+  </form>
+  {% else %}
+  <details class="edicion">
+    <summary>Eliminar movimiento</summary>
+    <form method="post" action="{{ base }}/eliminar" hx-post="{{ base }}/eliminar" hx-target="#panel" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <p class="nota">Se conserva todo y se puede restaurar. Sigue contando como existente en las cargas diarias.</p>
+      <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300"></textarea></label>
+      <button type="submit" class="secondary">Eliminar</button>
+    </form>
+  </details>
+  {% endif %}
+  {% endif %}

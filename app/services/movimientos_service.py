@@ -1,5 +1,5 @@
 """Consulta de registros (B12 Registros): una fila por asignación, con filtros, orden,
-paginación y campos calculados. Solo lectura en esta fase."""
+paginación y campos calculados. Solo lectura; las ediciones están en otros servicios."""
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -353,6 +353,17 @@ def partes_del_movimiento(db: Session, movimiento_id: int) -> list[Asignacion]:
     """Todas las asignaciones del movimiento en orden."""
     consulta = select(A).where(A.movimiento_id == movimiento_id).order_by(A.orden)
     return list(db.scalars(consulta))
+
+
+def partes_con_comentarios(db: Session, movimiento_id: int) -> set[int]:
+    """Ids de las asignaciones del movimiento que tienen comentarios (incluidos anulados)."""
+    consulta = (
+        select(Comentario.asignacion_id)
+        .join(A, A.id == Comentario.asignacion_id)
+        .where(A.movimiento_id == movimiento_id)
+        .distinct()
+    )
+    return set(db.scalars(consulta))
 
 
 def historial(db: Session, movimiento: Movimiento) -> list[Auditoria]:

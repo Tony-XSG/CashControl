@@ -1,0 +1,19 @@
+  <h3>Historial</h3>
+  {% if historial %}
+  <ol class="historial">
+    {% for h in historial %}
+    <li>
+      <strong>{{ h.ocurrido_en | hora_local }}</strong> · {{ h.username or "sistema" }} · {{ h.accion }}{% if h.entidad %} ({{ h.entidad }}){% endif %}
+      {% if h.detalle %}<div>{{ h.detalle }}</div>{% endif %}
+      {% if h.antes or h.despues %}
+      <details><summary>Antes y después</summary>
+        <div class="cambio"><span>Antes</span><pre>{{ h.antes or "" }}</pre></div>
+        <div class="cambio"><span>Después</span><pre>{{ h.despues or "" }}</pre></div>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>Este registro no tiene cambios registrados.</p>
+  {% endif %}

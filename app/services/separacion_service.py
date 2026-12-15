@@ -1,0 +1,249 @@
+"""Separación de cuentas (B8.2): reparte un movimiento en partes. La valida el servidor."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.models.catalogos import CatLob, CatReferenciaAdicional
+from app.models.comentarios import Comentario
+from app.models.movimientos import VALORES_PRIMA, Asignacion, Movimiento
+from app.models.usuarios import Usuario
+from app.services import auditoria_service
+from app.services.auth_service import Cliente
+from app.services.normalizacion import formatear_monto, leer_monto_captura, texto_decimal
+from app.services.validacion import (
+    ErrorEdicion,
+    no_eliminado,
+    nombre_catalogo,
+    texto_opcional,
+    valor_catalogo,
+)
+
+MAX_PARTES = 50
+MSG_S1 = "La separación debe tener entre 1 y 50 partes"
+MSG_S3 = "Cada parte debe tener un monto distinto de cero"
+MSG_S7 = "Hay partes idénticas: marca la casilla para continuar"
+MSG_S8 = "Elige referencia adicional o sin comprobante, no ambos"
+MSG_S9 = (
+    "El monto ya fue confirmado por correo. Reabre la confirmación para modificar la separación"
+)
+MSG_S10 = "Esta parte tiene comentarios: indica a qué parte moverlos"
+
+
+@dataclass
+class ParteEntrada:
+    """Una parte tal como llega del formulario. id vacío es una parte nueva."""
+
+    id: int | None = None
+    lob_id: int | None = None
+    es_prima: str | None = None
+    referencia_adicional_id: int | None = None
+    sin_comprobante: bool = False
+    policy_number: str | None = None
+    insured: str | None = None
+    monto: str = ""
+
+
+@dataclass
+class _ParteValida:
+    entrada: ParteEntrada
+    centavos: int
+    policy_number: str | None
+    insured: str | None
+
+
+def foto_partes(db: Session, partes: list[Asignacion]) -> list[dict[str, Any]]:
+    """Estado de las partes para la auditoría (montos como texto decimal)."""
+    return [
+        {
+            "id": a.id,
+            "orden": a.orden,
+            "lob": nombre_catalogo(db, CatLob, a.lob_id),
+            "es_prima": a.es_prima,
+            "referencia_adicional": nombre_catalogo(
+                db, CatReferenciaAdicional, a.referencia_adicional_id
+            ),
+            "sin_comprobante": a.sin_comprobante,
+            "policy_number": a.policy_number,
+            "insured": a.insured,
+            "monto": texto_decimal(a.monto_centavos),
+        }
+        for a in partes
+    ]
+
+
+def _partes_actuales(db: Session, movimiento_id: int) -> list[Asignacion]:
+    consulta = select(Asignacion).where(Asignacion.movimiento_id == movimiento_id)
+    return list(db.scalars(consulta.order_by(Asignacion.orden)))
+
+
+def _validar(
+    db: Session,
+    movimiento: Movimiento,
+    partes: list[ParteEntrada],
+    actuales: dict[int, Asignacion],
+    aceptar_identicas: bool,
+) -> list[_ParteValida]:
+    """Reglas S1 a S8. Lanza ErrorEdicion con todos los errores encontrados."""
+    if not 1 <= len(partes) <= MAX_PARTES:
+        raise ErrorEdicion(MSG_S1)
+    errores: list[str] = []
+    validas: list[_ParteValida] = []
+    original = movimiento.monto_original_centavos
+    for numero, parte in enumerate(partes, start=1):
+        if parte.id is not None and parte.id not in actuales:
+            errores.append(f"La parte {numero} no pertenece a este movimiento")
+            continue
+        try:
+            centavos = leer_monto_captura(parte.monto)
+        except ValueError:
+            errores.append(f"Monto inválido en la parte {numero}")
+            continue
+        try:
+            policy = texto_opcional(parte.policy_number, 100, f"Policy Number de la parte {numero}")
+            insured = texto_opcional(parte.insured, 300, f"Insured de la parte {numero}")
+        except ErrorEdicion as error:
+            errores.extend(error.errores)
+            continue
+        actual = actuales.get(parte.id) if parte.id is not None else None
+        for modelo, valor, previo, nombre in (
+            (CatLob, parte.lob_id, actual.lob_id if actual else None, "LoB"),
+            (
+                CatReferenciaAdicional,
+                parte.referencia_adicional_id,
+                actual.referencia_adicional_id if actual else None,
+                "Referencia adicional",
+            ),
+        ):
+            error = valor_catalogo(db, modelo, valor, previo, f"{nombre} de la parte {numero}")
+            if error:
+                errores.append(error)
+        if parte.es_prima not in (None, *VALORES_PRIMA):
+            errores.append(f"Prima inválida en la parte {numero}")
+        if parte.sin_comprobante and parte.referencia_adicional_id is not None:
+            errores.append(f"{MSG_S8} (parte {numero})")
+        validas.append(_ParteValida(parte, centavos, policy, insured))
+    if errores:
+        raise ErrorEdicion(errores)
+
+    if any(v.centavos == 0 for v in validas):
+        errores.append(MSG_S3)
+    elif any((v.centavos > 0) != (original > 0) for v in validas):
+        errores.append(
+            "Todas las partes deben ser "
+            + ("positivas" if original > 0 else "negativas")
+            + " como el monto original"
+        )
+    suma = sum(v.centavos for v in validas)
+    if suma != original:
+        errores.append(
+            f"La suma de las partes ({formatear_monto(suma)}) no coincide con el monto "
+            f"original ({formatear_monto(original)}). "
+            f"Diferencia: {formatear_monto(original - suma)}"
+        )
+    if len(validas) >= 2:
+        for numero, v in enumerate(validas, start=1):
+            if v.entrada.lob_id is None or v.insured is None:
+                errores.append(f"Falta LoB o Insured en la parte {numero}")
+    if errores:
+        raise ErrorEdicion(errores)
+    if len(validas) >= 2 and not aceptar_identicas:
+        claves = [
+            (v.entrada.lob_id, (v.insured or "").casefold(), v.policy_number or "", v.centavos)
+            for v in validas
+        ]
+        if len(set(claves)) != len(claves):
+            raise ErrorEdicion(MSG_S7)
+    return validas
+
+
+def guardar_separacion(
+    db: Session,
+    movimiento_id: int,
+    partes: list[ParteEntrada],
+    usuario: Usuario,
+    *,
+    aceptar_identicas: bool = False,
+    mover_comentarios_a_asignacion_id: int | None = None,
+    cliente: Cliente | None = None,
+) -> list[Asignacion]:
+    """Guarda la separación de forma atómica (no hace commit). Devuelve las partes en orden."""
+    movimiento = db.get(Movimiento, movimiento_id)
+    if movimiento is None:
+        raise ErrorEdicion("El movimiento no existe")
+    no_eliminado(movimiento)
+    if movimiento.monto_confirmado:
+        raise ErrorEdicion(MSG_S9)
+    lista_actual = _partes_actuales(db, movimiento_id)
+    actuales = {a.id: a for a in lista_actual}
+    validas = _validar(db, movimiento, partes, actuales, aceptar_identicas)
+    antes = foto_partes(db, lista_actual)
+
+    # S10: las partes que se quitan no pueden llevarse comentarios.
+    conservadas = {v.entrada.id for v in validas if v.entrada.id is not None}
+    quitadas = [a for a in lista_actual if a.id not in conservadas]
+    movidos = 0
+    for quitada in quitadas:
+        con_comentarios = db.scalar(
+            select(func.count())
+            .select_from(Comentario)
+            .where(Comentario.asignacion_id == quitada.id)
+        )
+        if not con_comentarios:
+            continue
+        if mover_comentarios_a_asignacion_id not in conservadas:
+            raise ErrorEdicion(f"{MSG_S10} (parte {quitada.orden})")
+        db.execute(
+            update(Comentario)
+            .where(Comentario.asignacion_id == quitada.id)
+            .values(asignacion_id=mover_comentarios_a_asignacion_id)
+        )
+        movidos += con_comentarios
+    for quitada in quitadas:
+        db.delete(quitada)
+    db.flush()
+
+    # S11: orden 1 a n. Primero órdenes negativos para no chocar con la restricción única.
+    for i, asignacion in enumerate(a for a in lista_actual if a.id in conservadas):
+        asignacion.orden = -(i + 1)
+    db.flush()
+    resultado: list[Asignacion] = []
+    for orden, v in enumerate(validas, start=1):
+        e = v.entrada
+        asignacion = actuales[e.id] if e.id is not None else Asignacion(movimiento_id=movimiento.id)
+        asignacion.orden = orden
+        asignacion.lob_id = e.lob_id
+        asignacion.es_prima = e.es_prima
+        asignacion.referencia_adicional_id = e.referencia_adicional_id
+        asignacion.sin_comprobante = e.sin_comprobante
+        asignacion.policy_number = v.policy_number
+        asignacion.insured = v.insured
+        asignacion.monto_centavos = v.centavos
+        asignacion.actualizado_por_id = usuario.id
+        if e.id is None:
+            db.add(asignacion)
+        resultado.append(asignacion)
+    movimiento.actualizado_por_id = usuario.id
+    db.flush()
+
+    detalle = f"{len(antes)} a {len(resultado)} partes"
+    if movidos:
+        detalle += (
+            f"; {movidos} comentarios movidos a la asignación {mover_comentarios_a_asignacion_id}"
+        )
+    auditoria_service.registrar(
+        db,
+        "ASIG_SEPARAR",
+        usuario=usuario,
+        entidad="movimiento",
+        entidad_id=movimiento.id,
+        movimiento_id=movimiento.id,
+        antes={"partes": antes},
+        despues={"partes": foto_partes(db, resultado)},
+        detalle=detalle,
+        ip=cliente.ip if cliente else None,
+        user_agent=cliente.user_agent if cliente else None,
+    )
+    return resultado

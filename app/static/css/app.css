@@ -57,3 +57,20 @@ tr.eliminado td { text-decoration: line-through; }
 .tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 1rem; }
 .tarjeta { margin: 0; text-align: center; }
 .tarjeta .cifra { font-size: 2rem; font-weight: 700; display: block; font-variant-numeric: tabular-nums; }
+
+/* Panel del registro: edición, separación y comentarios */
+.edicion { margin: 0.75rem 0; }
+.nota { font-size: 0.9em; color: #475467; }
+.cifras { display: grid; grid-template-columns: 10rem 1fr; gap: 0.25rem 1rem; }
+.cifras dd { margin: 0; font-weight: 600; }
+.separacion td { vertical-align: top; }
+.separacion input, .separacion select { min-width: 7rem; margin-bottom: 0; }
+.separacion .monto-parte { text-align: right; }
+.botones-parte { white-space: nowrap; }
+.botones-parte button { padding: 0.25rem 0.5rem; font-size: 0.85em; margin: 0 0.25rem 0.25rem 0; }
+[aria-invalid="true"] { border-color: var(--color-sin-asignar); }
+.comentarios { padding-left: 1.25rem; }
+.comentario { margin-bottom: 1rem; }
+.comentario.anulado { opacity: 0.7; }
+.comentario.anulado .texto-comentario { text-decoration: line-through; }
+.texto-comentario { white-space: pre-wrap; }

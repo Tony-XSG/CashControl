@@ -98,7 +98,8 @@ http://127.0.0.1:8000/login con el administrador que creaste con `scripts.crear_
 - **Registros** (`/registros`): una fila por asignación con Estado, Días, Banding, Comentario
   obligatorio y Separación de cuentas calculados al consultar (B8.1). Los filtros, el orden, la
   página y las columnas elegidas quedan en la URL, así que puedes guardarla o compartirla.
-- Al hacer clic en el ID se abre el panel lateral con las pestañas **Detalle** e **Historial**.
+- Al hacer clic en el ID se abre el panel lateral con las pestañas **Detalle**, **Separación**,
+  **Comentarios** e **Historial** (ver abajo).
 - Los días se cuentan con la fecha de hoy en `APP_TIMEZONE`, y las horas se muestran en esa zona.
 
 ### Datos de demostración
@@ -121,6 +122,31 @@ bash (macOS o Linux):
 Crea 2000 asignaciones inventadas (unos 1800 movimientos, algunos divididos en 2 o 3 partes) con
 `hash_clave` que empieza por `DEMO-`. `--reemplazar` borra antes los datos demo; nunca toca otros
 registros.
+
+## Clasificar, separar y comentar
+
+Todo se hace desde el panel del registro. El servidor valida cada regla; la pantalla solo ayuda.
+Cada cambio queda en la pestaña **Historial** (la ven todos los roles) con antes y después.
+
+- **Detalle**:
+  - **Clasificar** (analista y administrador): LoB, Prima, Additional Reference, Sin comprobante,
+    Policy Number e Insured. No se pueden elegir a la vez referencia adicional y sin comprobante.
+  - **Marcar / Quitar Por confirmar** mientras el monto no esté confirmado.
+  - **Editar datos del banco** (solo administrador): exige un motivo de 10 a 300 caracteres. El
+    monto solo cambia si el movimiento tiene una sola parte y no está confirmado. La clave con la
+    que las cargas reconocen la fila no cambia, así que el archivo del banco no la duplica.
+  - **Eliminar / Restaurar** (solo administrador): eliminar pide motivo y es lógico; el
+    movimiento solo se ve con el filtro Mostrar eliminados y las cargas diarias lo omiten.
+- **Separación**: muestra en vivo el monto original, la suma actual y la diferencia. **Guardar
+  separación** se habilita cuando la diferencia es cero. Cada parte tiene **Asignar el resto a
+  esta parte**; **Quitar separación** deja una sola parte por el monto completo. Con 2 o más
+  partes, cada una exige LoB e Insured. Si quitas una parte con comentarios, elige a qué parte
+  moverlos. Un monto confirmado no se puede separar.
+- **Comentarios**: formulario arriba y lista abajo con autor, fecha y hora. Si el status no es
+  Conciliado, la siguiente acción, el owner y la fecha objetivo (de hoy a un año) son
+  obligatorios; con Stopped también el stopper y la dependencia. Los comentarios no se editan
+  ni se borran; el administrador puede anularlos con motivo y se ven con **Mostrar anulados**.
+- El rol **lectura** ve todo esto, pero sin formularios.
 
 ## Carga diaria
 

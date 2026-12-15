@@ -1,0 +1,65 @@
+{# Pestaña Comentarios (B8.3): formulario arriba, lista abajo con autor, fecha y hora. #}
+{%- set vc = v.comentario or {} -%}
+{%- macro opciones(lista, elegido, vacio) -%}
+<option value="">{{ vacio }}</option>
+{% for o in lista %}<option value="{{ o.id }}"{% if o.id | string == (elegido or "") | string %} selected{% endif %}>{{ o.valor }}</option>{% endfor %}
+{%- endmacro -%}
+{% if editable and ctx.puede("comentarios.crear") %}
+<form method="post" action="{{ base }}/comentarios" hx-post="{{ base }}/comentarios" hx-target="#panel" hx-swap="innerHTML" class="comentario-nuevo">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <h3>Nuevo comentario</h3>
+  <p class="nota">Si el status no es Conciliado, la siguiente acción, el owner y la fecha objetivo son obligatorios. Con Stopped, también el stopper y la dependencia.</p>
+  <div class="grid-filtros">
+    <label>Status <select name="status_id" required>{{ opciones(statuses, vc.status_id, "(elige)") }}</select></label>
+    <label>Next Action <select name="next_action_id">{{ opciones(next_actions, vc.next_action_id, "(ninguna)") }}</select></label>
+    <label>Owner <select name="owner_id">{{ opciones(owners, vc.owner_id, "(ninguno)") }}</select></label>
+    <label>Follow up Date / Target <input type="date" name="fecha_objetivo" value="{{ vc.fecha_objetivo or '' }}"></label>
+    <label>Stopper <select name="stopper_id">{{ opciones(stoppers, vc.stopper_id, "(ninguno)") }}</select></label>
+    <label>Dependency <select name="dependency_id">{{ opciones(dependencies, vc.dependency_id, "(ninguna)") }}</select></label>
+  </div>
+  <label>Comentario (3 a 4000 caracteres) <textarea name="comentario" required minlength="3" maxlength="4000">{{ vc.comentario or "" }}</textarea></label>
+  <label>Subject/Support <input name="soporte" maxlength="1000" value="{{ vc.soporte or '' }}"></label>
+  <button type="submit">Guardar comentario</button>
+</form>
+{% endif %}
+<h3>Comentarios</h3>
+<p>
+  {% if con_anulados %}
+  <a href="{{ base }}?pestana=comentarios" hx-get="{{ base }}?pestana=comentarios" hx-target="#panel" hx-swap="innerHTML">Ocultar anulados</a>
+  {% else %}
+  <a href="{{ base }}?pestana=comentarios&amp;anulados=1" hx-get="{{ base }}?pestana=comentarios&amp;anulados=1" hx-target="#panel" hx-swap="innerHTML">Mostrar anulados</a>
+  {% endif %}
+</p>
+{% if comentarios %}
+<ol class="comentarios">
+  {% for cv in comentarios %}{% set k = cv.comentario %}
+  <li class="comentario{% if k.anulado %} anulado{% endif %}">
+    <p class="autor"><strong>{{ cv.autor or "" }}</strong> · {{ k.fecha_comentario | hora_local }}{% if k.anulado %} · <span class="aviso-error">Anulado</span>{% endif %}</p>
+    <dl class="datos">
+      <dt>Status</dt><dd>{{ cv.status or "" }}</dd>
+      {% if cv.next_action %}<dt>Next Action</dt><dd>{{ cv.next_action }}</dd>{% endif %}
+      {% if cv.owner %}<dt>Owner</dt><dd>{{ cv.owner }}</dd>{% endif %}
+      {% if k.fecha_objetivo %}<dt>Fecha objetivo</dt><dd>{{ k.fecha_objetivo.isoformat() }}</dd>{% endif %}
+      {% if cv.stopper %}<dt>Stopper</dt><dd>{{ cv.stopper }}</dd>{% endif %}
+      {% if cv.dependency %}<dt>Dependency</dt><dd>{{ cv.dependency }}</dd>{% endif %}
+      {% if k.soporte %}<dt>Subject/Support</dt><dd>{{ k.soporte }}</dd>{% endif %}
+    </dl>
+    <p class="texto-comentario">{{ k.comentario }}</p>
+    {% if k.anulado %}
+    <p class="nota">Anulado por {{ cv.anulado_por or "" }} el {{ k.anulado_en | hora_local }}. Motivo: {{ k.motivo_anulacion or "" }}</p>
+    {% elif ctx.puede("comentarios.anular") %}
+    <details class="edicion">
+      <summary>Anular comentario</summary>
+      <form method="post" action="{{ base }}/comentarios/{{ k.id }}/anular" hx-post="{{ base }}/comentarios/{{ k.id }}/anular" hx-target="#panel" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300"></textarea></label>
+        <button type="submit" class="secondary">Anular</button>
+      </form>
+    </details>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p>Este registro no tiene comentarios{% if not con_anulados %} vigentes{% endif %}.</p>
+{% endif %}

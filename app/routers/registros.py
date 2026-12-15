@@ -1,8 +1,8 @@
-"""Pantalla Registros, panel lateral (Detalle e Historial) y lectura de filtros de la URL."""
+"""Pantalla Registros, panel lateral del registro y lectura de filtros de la URL."""
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import QueryParams
 from starlette.responses import Response
 
-from app.models.catalogos import CatLob, CatOwner, CatStatus
+from app.models.catalogos import CatLob, CatOwner, CatReferenciaAdicional, CatStatus
 from app.plantillas import render
 from app.security.entradas import tiene_caracteres_control
 from app.security.permisos import Contexto, Db, requiere_permiso
-from app.services import calculos, movimientos_service
+from app.services import calculos, comentarios_service, movimientos_service, registro_service
 from app.services.movimientos_service import CLAVES_ORDEN, TAMANOS_PAGINA, Filtros
+from app.services.normalizacion import texto_decimal
 
 router = APIRouter(prefix="/registros")
 Lector = Annotated[Contexto, Depends(requiere_permiso("registros.ver"))]
@@ -184,27 +185,86 @@ def listar(request: Request, ctx: Lector, db: Db) -> Response:
     return render(request, "registros/lista.html", datos)
 
 
-@router.get("/{asignacion_id}")
-def panel(
-    asignacion_id: int, request: Request, ctx: Lector, db: Db, pestana: str = "detalle"
+PESTANAS = ("detalle", "separacion", "comentarios", "historial")
+
+
+def _activos_y_usados(db: Session, modelo: type, usados: set[int | None]) -> list:  # type: ignore[type-arg]
+    """Valores activos más los que el registro ya usa (aunque estén inactivos)."""
+    condicion = modelo.activo.is_(True)
+    ids = {u for u in usados if u is not None}
+    if ids:
+        condicion = condicion | modelo.id.in_(ids)
+    return list(db.scalars(select(modelo).where(condicion).order_by(modelo.orden, modelo.valor)))
+
+
+def mostrar_panel(
+    request: Request,
+    ctx: Contexto,
+    db: Session,
+    asignacion_id: int,
+    pestana: str = "detalle",
+    *,
+    mensaje: str | None = None,
+    errores: list[str] | None = None,
+    valores: dict[str, Any] | None = None,
+    status_code: int = 200,
 ) -> Response:
     """Panel del registro. Con HTMX devuelve solo el panel; si no, la página completa."""
     p = calculos.parametros_actuales()
     fila = movimientos_service.obtener_fila(db, asignacion_id, p)
     if fila is None or (fila.movimiento.eliminado and not ctx.puede(PERMISO_ELIMINADOS)):
         raise HTTPException(status_code=404)
-    pestana = pestana if pestana in ("detalle", "historial") else "detalle"
+    pestana = pestana if pestana in PESTANAS else "detalle"
     movimiento_id = fila.movimiento.id
-    datos = {
+    partes = movimientos_service.partes_del_movimiento(db, movimiento_id)
+    con_anulados = request.query_params.get("anulados") == "1"
+    datos: dict[str, Any] = {
         "fila": fila,
         "pestana": pestana,
-        "partes": movimientos_service.partes_del_movimiento(db, movimiento_id),
+        "partes": partes,
+        "mensaje": mensaje,
+        "errores": errores or [],
+        "v": valores or {},
+        "con_anulados": con_anulados,
+        "campos_banco": registro_service.CAMPOS_TEXTO_BANCO,
         "historial": movimientos_service.historial(db, fila.movimiento)
         if pestana == "historial"
         else [],
     }
-    # TODO fases siguientes: pestañas Separación, Comentarios y Confirmación; edición.
+    if pestana in ("detalle", "separacion"):
+        datos["lobs"] = _activos_y_usados(db, CatLob, {a.lob_id for a in partes})
+        datos["referencias"] = _activos_y_usados(
+            db, CatReferenciaAdicional, {a.referencia_adicional_id for a in partes}
+        )
+    if pestana == "separacion":
+        datos["filas_separacion"] = (valores or {}).get("partes") or [
+            {
+                "parte_id": str(a.id),
+                "lob_id": str(a.lob_id or ""),
+                "es_prima": a.es_prima or "",
+                "referencia_adicional_id": str(a.referencia_adicional_id or ""),
+                "sin_comprobante": "1" if a.sin_comprobante else "0",
+                "policy_number": a.policy_number or "",
+                "insured": a.insured or "",
+                "monto": texto_decimal(a.monto_centavos) or "",
+            }
+            for a in partes
+        ]
+        datos["con_comentarios"] = movimientos_service.partes_con_comentarios(db, movimiento_id)
+    if pestana == "comentarios":
+        datos["comentarios"] = comentarios_service.listar(db, asignacion_id, con_anulados)
+        datos.update(comentarios_service.opciones(db))
+    # TODO fase siguiente: pestaña Confirmación (B8.4 y B14).
     plantilla = (
         "registros/panel.html" if request.headers.get("HX-Request") else "registros/detalle.html"
     )
-    return render(request, plantilla, datos)
+    return render(request, plantilla, datos, status_code=status_code)
+
+
+@router.get("/{asignacion_id}")
+def panel(
+    asignacion_id: int, request: Request, ctx: Lector, db: Db, pestana: str = "detalle"
+) -> Response:
+    """Panel del registro: Detalle, Separación, Comentarios e Historial."""
+    mensaje = "Cambios guardados." if request.query_params.get("guardado") == "1" else None
+    return mostrar_panel(request, ctx, db, asignacion_id, pestana, mensaje=mensaje)
