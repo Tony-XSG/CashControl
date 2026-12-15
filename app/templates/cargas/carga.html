@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block titulo %}Carga {{ carga.id }}{% endblock %}
 {% block contenido %}
-<p><a href="/cargas?pestana=historial">Volver al historial de cargas</a></p>
-<h1>Carga histórica {{ carga.id }}{% if carga.modo %} · modo {{ carga.modo }}{% endif %}</h1>
+{% set base = "/cargas/" ~ carga.tipo ~ "/" ~ carga.id %}
+<p><a href="/cargas/historial">Volver al historial de cargas</a></p>
+<h1>Carga {{ "diaria" if carga.tipo == "diaria" else "histórica" }} {{ carga.id }}{% if carga.modo %} · modo {{ carga.modo }}{% endif %}</h1>
 <p>Archivo: <strong>{{ carga.nombre_archivo }}</strong> · estado: <strong>{{ carga.estado }}</strong> · creada {{ carga.creado_en | hora_local }}{% if carga.confirmada_en %} · confirmada {{ carga.confirmada_en | hora_local }}{% endif %}</p>
 {% include "_parciales/errores_generales.html" %}
 
@@ -18,14 +19,16 @@
   {% if plan %}
   <dt>Suma de montos nuevos</dt><dd class="numero">{{ plan.suma_nuevos | monto }}</dd>
   <dt>Rango de fechas</dt><dd>{% if plan.rango_fechas %}{{ plan.rango_fechas[0].isoformat() }} a {{ plan.rango_fechas[1].isoformat() }}{% endif %}</dd>
+  {% if carga.tipo == "historica" %}
   <dt>Movimientos con separación</dt><dd>{{ plan.con_separacion }}</dd>
   <dt>Descuadres</dt><dd>{{ plan.descuadres }}</dd>
   <dt>Valores de catálogo desconocidos</dt><dd>{{ plan.desconocidos | length }}</dd>
   {% endif %}
+  {% endif %}
   <dt>Avisos</dt><dd>{{ carga.avisos }}</dd>
 </dl>
 {% if carga.filas_rechazadas or carga.avisos %}
-<p><a href="/cargas/{{ carga.id }}/rechazos.csv">Descargar rechazos y avisos (CSV)</a></p>
+<p><a href="{{ base }}/rechazos.csv">Descargar rechazos y avisos (CSV)</a></p>
 {% endif %}
 {% if carga.movs_omitidos_flexibles %}
 <p class="aviso-error">Hay {{ carga.movs_omitidos_flexibles }} coincidencias flexibles: tienen la misma fecha, cuenta y monto con otra referencia. Si son muchas, revisa las columnas del archivo.</p>
@@ -62,9 +65,11 @@
 </table>
 </div>
 
-<form method="post" action="/cargas/{{ carga.id }}/confirmar" autocomplete="off" class="angosto">
+<form method="post" action="{{ base }}/confirmar" autocomplete="off" class="angosto">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  {% if carga.tipo == "historica" %}
   <label><input type="checkbox" name="crear_valores" value="1"> Crear valores nuevos en los catálogos</label>
+  {% endif %}
   {% if carga.modo == "reemplazar" %}
   <p class="aviso-error">Reemplazar borra todos los movimientos, asignaciones y comentarios actuales. Antes se guarda un respaldo en data/respaldos. La auditoría no se borra.</p>
   <label for="palabra">Escribe {{ palabra }} para confirmar</label>
@@ -74,7 +79,7 @@
   {% endif %}
   <button type="submit">Confirmar carga</button>
 </form>
-<form method="post" action="/cargas/{{ carga.id }}/cancelar" class="angosto">
+<form method="post" action="{{ base }}/cancelar" class="angosto">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <button type="submit" class="secondary outline">Cancelar</button>
 </form>

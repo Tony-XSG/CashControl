@@ -85,3 +85,8 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-15 | La pantalla Cargas exige `cargas.historica` en esta fase. | La carga diaria (con `cargas.diaria`) llega en la fase siguiente. |
 | 2026-12-15 | La verificación de fugas de generar_fixtures no busca valores puramente numéricos (se reemplazan igual). | En la guía, 6 celdas de Insured traen importes que coinciden con montos de Separación de cuentas; eran falsos positivos que impedían generar el archivo. |
 | 2026-12-15 | generar_fixtures también reemplaza la columna Type. | En la guía es texto libre y contiene referencias y nombres. |
+| 2026-12-15 | La carga diaria usa solo las columnas del banco; las de trabajo se ignoran con un aviso por columna (calculadas y Separación de cuentas, sin aviso). | B11.2: la carga diaria crea movimientos sin clasificar; el archivo acumulado puede traer columnas de la guía. |
+| 2026-12-15 | Si el archivo diario no trae la columna Account Number o Reference, se avisa y se sigue. | El hash y la coincidencia flexible las usan, pero vacías son válidas (B11.2). |
+| 2026-12-15 | La carga diaria reutiliza la estructura de plan de la histórica (una fila = un movimiento, sin agrupar separaciones). | Un solo flujo de vista previa, confirmación, bloqueo y verificación para ambos tipos. |
+| 2026-12-15 | Las cargas tienen rutas por tipo (/cargas/diaria/{id}, /cargas/historica/{id}); /cargas y /cargas/historial exigen `cargas.diaria`. | Cada ruta exige el permiso de su tipo; el analista ve su pestaña y el historial. |
+| 2026-12-15 | La casilla Crear valores nuevos y el modo reemplazar solo existen en la carga histórica. | La diaria no trae catálogos y nunca borra (B11.2). |

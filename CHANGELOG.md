@@ -2,6 +2,18 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [0.6.0] - 2026-12-15 — Fase 5: carga diaria
+
+### Agregado
+- `app/importers/diaria.py`: carga diaria con solo las columnas del banco; cada fila nueva crea un movimiento sin clasificar con una asignación por el monto completo.
+- Pestaña **Diaria** en Cargas (permiso `cargas.diaria`) con vista previa (nuevas, omitidas, rechazadas y avisos), confirmación, cancelación, caducidad y CSV de rechazos.
+- Pruebas P07 a P13.
+
+### Cambiado
+- `app/services/cargas_service.py` atiende cargas diarias e históricas con el mismo flujo de vista previa, bloqueo y verificación.
+- Las cargas tienen rutas por tipo (`/cargas/diaria/{id}` y `/cargas/historica/{id}`); el historial está en `/cargas/historial`.
+- Mensaje más claro cuando los movimientos nuevos ya no coinciden con la vista previa.
+
 ## [0.5.0] - 2026-12-15 — Fase 4: carga histórica
 
 ### Agregado

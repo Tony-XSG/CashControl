@@ -133,14 +133,13 @@ def _valores_de_catalogo(fila: FilaLimpia) -> list[tuple[str, str]]:
 
 def leer_archivo(ruta: Path, hoy: date) -> PlanHistorico:
     """Lee y limpia el archivo (B11.1) sin tocar la base."""
+    from app.importers.diaria import avisos_de_hoja
+
     hoja = leer_hoja(ruta, alias_cc())
     limpieza = limpiar_filas(hoja.filas, hoja.columnas, hoy, usar_separacion=True)
-    if hoja.vacias:
-        limpieza.ignoradas += hoja.vacias
-        limpieza.aviso(None, None, f"{hoja.vacias} filas totalmente vacías: se ignoran.")
-    for nombre in hoja.desconocidas:
-        limpieza.aviso(hoja.fila_encabezado, nombre, "Columna desconocida: se ignora.")
-    return PlanHistorico(limpieza=limpieza, columnas_desconocidas=hoja.desconocidas)
+    plan = PlanHistorico(limpieza=limpieza, columnas_desconocidas=hoja.desconocidas)
+    avisos_de_hoja(plan, hoja)
+    return plan
 
 
 def planear(db: Session, plan: PlanHistorico, modo: str) -> PlanHistorico:

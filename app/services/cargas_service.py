@@ -1,6 +1,7 @@
 """Cargas de Excel (B11): vista previa, confirmación, cancelación y caducidad.
 
-Fase 4: solo la carga histórica. TODO fase de carga diaria: previa_diaria y su confirmación.
+La carga diaria (B11.2) y la histórica (B11.3) comparten el flujo: subir, vista previa
+(sin guardar movimientos) y confirmar o cancelar.
 """
 
 import csv
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import reloj
 from app.exporters import excel_cc
-from app.importers import dedupe, excel_lector, historica
+from app.importers import dedupe, diaria, excel_lector, historica
 from app.importers.historica import CATALOGOS_CARGA, PlanHistorico, PlanMovimiento
 from app.importers.limpieza import clave_catalogo
 from app.models.cargas import Carga, CargaRechazo
@@ -35,6 +36,8 @@ NOMBRE_BLOQUEO = "cargas"
 TAMANO_LOTE = 1000
 PALABRA_REEMPLAZAR = "REEMPLAZAR"
 MODOS = ("agregar", "reemplazar")
+DIARIA, HISTORICA = "diaria", "historica"
+ACCION_CONFIRMADA = {DIARIA: "CARGA_DIARIA_CONFIRMADA", HISTORICA: "CARGA_HISTORICA_CONFIRMADA"}
 MAX_RECHAZOS_GUARDADOS = 5000
 
 
@@ -116,9 +119,11 @@ def _copiar_contadores(carga: Carga, plan: PlanHistorico) -> None:
     carga.asignaciones_creadas = plan.asignaciones_nuevas
 
 
-def _leer_y_planear(db: Session, ruta: Path, modo: str) -> PlanHistorico:
+def _leer_y_planear(db: Session, ruta: Path, tipo: str, modo: str | None) -> PlanHistorico:
+    if tipo == DIARIA:
+        return diaria.planear(db, diaria.leer_archivo(ruta, reloj.hoy()))
     plan = historica.leer_archivo(ruta, reloj.hoy())
-    return historica.planear(db, plan, modo)
+    return historica.planear(db, plan, modo or "agregar")
 
 
 def previa_historica(
@@ -129,18 +134,38 @@ def previa_historica(
     modo: str,
     cliente: Cliente,
 ) -> Resultado:
-    """Valida, guarda el temporal y arma la vista previa. No crea movimientos. Hace commit."""
+    """Vista previa de la carga histórica en modo agregar o reemplazar."""
     if modo not in MODOS:
         raise ErrorCarga("Modo de carga inválido.")
+    return _previa(db, usuario, HISTORICA, nombre_archivo, contenido, modo, cliente)
+
+
+def previa_diaria(
+    db: Session, usuario: Usuario, nombre_archivo: str, contenido: bytes, cliente: Cliente
+) -> Resultado:
+    """Vista previa de la carga diaria (solo movimientos nuevos sin clasificar)."""
+    return _previa(db, usuario, DIARIA, nombre_archivo, contenido, None, cliente)
+
+
+def _previa(
+    db: Session,
+    usuario: Usuario,
+    tipo: str,
+    nombre_archivo: str,
+    contenido: bytes,
+    modo: str | None,
+    cliente: Cliente,
+) -> Resultado:
+    """Valida, guarda el temporal y arma la vista previa. No crea movimientos. Hace commit."""
     excel_lector.validar_archivo(nombre_archivo, contenido)
     ruta = excel_lector.guardar_temporal(contenido)
     try:
-        plan = _leer_y_planear(db, ruta, modo)
+        plan = _leer_y_planear(db, ruta, tipo, modo)
     except Exception:
         excel_lector.borrar_temporal(ruta)
         raise
     carga = Carga(
-        tipo="historica",
+        tipo=tipo,
         modo=modo,
         estado="previa",
         nombre_archivo=Path(nombre_archivo).name[:255],
@@ -158,7 +183,7 @@ def previa_historica(
         usuario=usuario,
         entidad="carga",
         entidad_id=carga.id,
-        despues={"tipo": "historica", "modo": modo, "nuevos": carga.movs_nuevos},
+        despues={"tipo": tipo, "modo": modo, "nuevos": carga.movs_nuevos},
         detalle=carga.nombre_archivo,
         ip=cliente.ip,
         user_agent=cliente.user_agent,
@@ -203,7 +228,7 @@ def plan_de(db: Session, carga: Carga) -> PlanHistorico | None:
     ruta = Path(carga.ruta_temporal)
     if not ruta.exists():
         return None
-    return _leer_y_planear(db, ruta, carga.modo or "agregar")
+    return _leer_y_planear(db, ruta, carga.tipo, carga.modo)
 
 
 def cancelar(db: Session, carga: Carga, usuario: Usuario, cliente: Cliente) -> None:
@@ -277,13 +302,17 @@ def confirmar(
             except Exception as error:
                 raise ErrorCarga("No se pudo crear el respaldo. No se reemplazó nada.") from error
             _borrar_operativo(db)
-        plan = _leer_y_planear(db, ruta, carga.modo or "agregar")
+        plan = _leer_y_planear(db, ruta, carga.tipo, carga.modo)
         if (len(plan.nuevos), plan.asignaciones_nuevas) != (
             carga.movs_nuevos,
             carga.asignaciones_creadas,
         ):
-            raise ErrorCarga("Los datos cambiaron desde la vista previa. Sube el archivo otra vez.")
-        ids = _crear_valores_catalogo(db, plan, usuario, datos.crear_valores)
+            raise ErrorCarga(
+                "Los movimientos nuevos ya no coinciden con la vista previa (otra carga o un "
+                "cambio en la base). No se guardó nada: sube el archivo otra vez."
+            )
+        crear = datos.crear_valores and carga.tipo == HISTORICA
+        ids = _crear_valores_catalogo(db, plan, usuario, crear)
         creados = _insertar(db, plan, carga_id, usuario, ids)
         esperado = (len(plan.nuevos), plan.asignaciones_nuevas, plan.suma_nuevos)
         if creados != esperado:
@@ -294,7 +323,7 @@ def confirmar(
         carga.confirmada_en = reloj.ahora()
         auditoria_service.registrar(
             db,
-            "CARGA_HISTORICA_CONFIRMADA",
+            ACCION_CONFIRMADA[carga.tipo],
             usuario=usuario,
             entidad="carga",
             entidad_id=carga_id,

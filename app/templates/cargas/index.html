@@ -21,7 +21,16 @@
   </form>
 </article>
 {% elif pestana == "diaria" %}
-<p>La carga diaria estará disponible en la siguiente fase.</p>
+<article class="angosto">
+  <h2>Carga diaria</h2>
+  <p>Sube el Excel acumulado de Tesorería con las columnas del banco (Post Date y Amount son obligatorias). Solo se crean los movimientos nuevos, sin clasificar; lo que ya existe se omite. Primero verás una vista previa, que caduca en 30 minutos.</p>
+  <form method="post" action="/cargas/diaria" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="archivo_diaria">Archivo .xlsx (máximo {{ max_mb }} MB)</label>
+    <input id="archivo_diaria" name="archivo" type="file" accept=".xlsx" required>
+    <button type="submit">Ver vista previa</button>
+  </form>
+</article>
 {% else %}
 <div class="tabla">
 <table>
@@ -29,7 +38,7 @@
   <tbody>
   {% for c in cargas %}
   <tr>
-    <td><a href="/cargas/{{ c.id }}">{{ c.id }}</a></td>
+    <td><a href="/cargas/{{ c.tipo }}/{{ c.id }}">{{ c.id }}</a></td>
     <td>{{ c.creado_en | hora_local }}</td>
     <td>{{ c.tipo }}</td>
     <td>{{ c.modo or "" }}</td>
@@ -40,7 +49,7 @@
     <td>{{ c.movs_nuevos }}</td>
     <td>{{ c.movs_omitidos_exactos + c.movs_omitidos_flexibles + c.movs_omitidos_eliminados }}</td>
     <td>{{ c.asignaciones_creadas }}</td>
-    <td>{% if c.filas_rechazadas or c.avisos %}<a href="/cargas/{{ c.id }}/rechazos.csv">CSV ({{ c.avisos }})</a>{% else %}0{% endif %}</td>
+    <td>{% if c.filas_rechazadas or c.avisos %}<a href="/cargas/{{ c.tipo }}/{{ c.id }}/rechazos.csv">CSV ({{ c.avisos }})</a>{% else %}0{% endif %}</td>
   </tr>
   {% else %}
   <tr><td colspan="12">Todavía no hay cargas.</td></tr>

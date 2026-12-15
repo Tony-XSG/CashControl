@@ -42,7 +42,7 @@ def test_solo_el_administrador_ve_cargas(web) -> None:
     admin = web.con_sesion("admin_bancos")
     html = admin.get("/").text
     assert 'href="/cargas"' in html
-    assert admin.get("/cargas?pestana=historial").status_code == 200
+    assert admin.get("/cargas/historial").status_code == 200
 
 
 def test_flujo_completo_agregar(web, tmp_path: Path) -> None:
@@ -51,19 +51,19 @@ def test_flujo_completo_agregar(web, tmp_path: Path) -> None:
     respuesta = _subir(admin, web, libro_basico(tmp_path / "guia.xlsx"))
     assert respuesta.status_code == 200, respuesta.text
     assert "Movimientos nuevos" in respuesta.text and "LOB QUE NO EXISTE" in respuesta.text
-    carga_id = re.search(r'action="/cargas/(\d+)/confirmar"', respuesta.text).group(1)
+    carga_id = re.search(r'action="/cargas/historica/(\d+)/confirmar"', respuesta.text).group(1)
     assert _movimientos(web) == 0
     token = web.csrf_de(respuesta.text)
-    confirmada = admin.post(f"/cargas/{carga_id}/confirmar", data={"csrf_token": token})
+    confirmada = admin.post(f"/cargas/historica/{carga_id}/confirmar", data={"csrf_token": token})
     assert confirmada.status_code == 303
     assert _movimientos(web) == 7
-    detalle = admin.get(f"/cargas/{carga_id}").text
+    detalle = admin.get(f"/cargas/historica/{carga_id}").text
     assert "confirmada" in detalle
-    csv = admin.get(f"/cargas/{carga_id}/rechazos.csv")
+    csv = admin.get(f"/cargas/historica/{carga_id}/rechazos.csv")
     assert csv.headers["content-type"].startswith("text/csv")
     assert "desconocido" in csv.text
-    historial = admin.get("/cargas?pestana=historial").text
-    assert f'href="/cargas/{carga_id}"' in historial
+    historial = admin.get("/cargas/historial").text
+    assert f'href="/cargas/historica/{carga_id}"' in historial
     from tests.integration.test_seguridad import PATRONES_EN_LINEA
 
     for html in (respuesta.text, detalle, historial):
@@ -76,17 +76,17 @@ def test_reemplazar_por_web_exige_palabra(web, tmp_path: Path) -> None:
     admin = web.con_sesion("admin_bancos")
     ruta = libro_basico(tmp_path / "guia.xlsx")
     respuesta = _subir(admin, web, ruta, "reemplazar")
-    carga_id = re.search(r'action="/cargas/(\d+)/confirmar"', respuesta.text).group(1)
+    carga_id = re.search(r'action="/cargas/historica/(\d+)/confirmar"', respuesta.text).group(1)
     assert "Escribe REEMPLAZAR" in respuesta.text
     token = web.csrf_de(respuesta.text)
     mal = admin.post(
-        f"/cargas/{carga_id}/confirmar",
+        f"/cargas/historica/{carga_id}/confirmar",
         data={"csrf_token": token, "palabra": "si", "mi_password": PASSWORD_PRUEBA},
     )
     assert mal.status_code == 400 and "REEMPLAZAR" in mal.text
     assert _movimientos(web) == 0
     bien = admin.post(
-        f"/cargas/{carga_id}/confirmar",
+        f"/cargas/historica/{carga_id}/confirmar",
         data={"csrf_token": token, "palabra": "REEMPLAZAR", "mi_password": PASSWORD_PRUEBA},
     )
     assert bien.status_code == 303
@@ -97,10 +97,13 @@ def test_cancelar_por_web(web, tmp_path: Path) -> None:
     _preparar(web)
     admin = web.con_sesion("admin_bancos")
     respuesta = _subir(admin, web, libro_basico(tmp_path / "guia.xlsx"))
-    carga_id = re.search(r'action="/cargas/(\d+)/cancelar"', respuesta.text).group(1)
+    carga_id = re.search(r'action="/cargas/historica/(\d+)/cancelar"', respuesta.text).group(1)
     token = web.csrf_de(respuesta.text)
-    assert admin.post(f"/cargas/{carga_id}/cancelar", data={"csrf_token": token}).status_code == 303
-    assert "cancelada" in admin.get(f"/cargas/{carga_id}").text
+    assert (
+        admin.post(f"/cargas/historica/{carga_id}/cancelar", data={"csrf_token": token}).status_code
+        == 303
+    )
+    assert "cancelada" in admin.get(f"/cargas/historica/{carga_id}").text
 
 
 def test_p20_archivos_rechazados_por_web(web, tmp_path: Path) -> None:

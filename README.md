@@ -122,6 +122,22 @@ Crea 2000 asignaciones inventadas (unos 1800 movimientos, algunos divididos en 2
 `hash_clave` que empieza por `DEMO-`. `--reemplazar` borra antes los datos demo; nunca toca otros
 registros.
 
+## Carga diaria
+
+Menú **Cargas > Diaria** (permiso `cargas.diaria`). Sube el archivo acumulado de Tesorería (`.xlsx`,
+hoja CC o la primera hoja, con las columnas del banco: Account, TRC Number, Account Number,
+Account Type, Account Name, Post Date, Reference, Amount, Description, Type y Text):
+
+1. La vista previa muestra filas leídas, **nuevas**, **omitidas** (ya existían, por coincidencia
+   exacta o flexible, incluidas las eliminadas) y **rechazadas** (por ejemplo, fecha inválida o
+   futura), con sus avisos. No se guarda nada todavía y caduca a los 30 minutos.
+2. Confirma o cancela. Cada fila nueva crea un movimiento con una asignación por el monto completo,
+   sin clasificar. Las columnas de trabajo (LoB, Comentarios_, Status, etc.) se ignoran con aviso.
+3. Si entre la vista previa y la confirmación otra carga agregó esos movimientos, no se guarda
+   nada y se pide subir el archivo otra vez.
+
+Subir el mismo archivo dos veces no duplica nada: la segunda vista previa muestra 0 nuevas.
+
 ## Carga histórica
 
 Menú **Cargas > Histórica** (solo administrador, permiso `cargas.historica`):
