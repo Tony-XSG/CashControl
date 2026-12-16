@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import reloj
+from app.config import obtener_configuracion
 from app.exporters import excel_cc
 from app.importers import dedupe, diaria, excel_lector, historica
 from app.importers.historica import CATALOGOS_CARGA, PlanHistorico, PlanMovimiento
@@ -24,7 +25,7 @@ from app.models.cargas import Carga, CargaRechazo
 from app.models.comentarios import Comentario
 from app.models.movimientos import Asignacion, Movimiento
 from app.models.usuarios import Bloqueo, Usuario
-from app.services import auditoria_service, auth_service
+from app.services import auditoria_service, auth_service, referencias
 from app.services.auth_service import Cliente
 from app.services.normalizacion import texto_decimal
 from app.services.usuarios_service import ErrorValidacion
@@ -381,7 +382,12 @@ def _crear_valores_catalogo(
         modelo = CATALOGOS_CARGA[catalogo][0]
         fila = modelo(valor=valor[:150])
         if catalogo == "referencia_adicional":
-            fila.periodo = deducir_periodo(valor)  # type: ignore[attr-defined]
+            # R8 del Cambio 1: nace como cierre histórico cerrado, interpretado si se puede.
+            sufijo = obtener_configuracion().SUFIJO_EXTRAORDINARIO
+            campos = referencias.campos_historico(valor[:150], sufijo)
+            campos["periodo"] = campos["periodo"] or deducir_periodo(valor)
+            for campo, dato in campos.items():
+                setattr(fila, campo, dato)
         db.add(fila)
         db.flush()
         ids[catalogo][clave] = fila.id

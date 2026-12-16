@@ -15,8 +15,9 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.catalogos import CATALOGOS
-from app.services import auditoria_service
+from app.config import obtener_configuracion
+from app.models.catalogos import CATALOGOS, CatLob
+from app.services import auditoria_service, referencias
 
 HOJA_CATALOGOS = "Catalogos"
 HOJA_CC = "CC"
@@ -59,6 +60,7 @@ class ValorCatalogo:
     valor: str
     orden: int
     periodo: str | None = None
+    codigo_cierre: str | None = None
 
 
 def normalizar_encabezado(texto: object) -> str:
@@ -143,26 +145,34 @@ def leer_hoja_catalogos(filas: list[tuple[object, ...]]) -> dict[str, list[str]]
     return resultado
 
 
-def leer_referencias_adicionales(filas: list[tuple[object, ...]]) -> list[str]:
-    """Valores distintos de Additional Reference en filas con Post Date o Amount."""
+def _leer_hoja_cc(filas: list[tuple[object, ...]]) -> list[tuple[str | None, str]]:
+    """Pares (LoB, Additional Reference normalizada) de la hoja CC, sin sin comprobante."""
     buscados = {"additional reference", "post date", "amount"}
-    ubicaciones = _ubicar_encabezados(filas, buscados)
-    if set(ubicaciones) != buscados:
+    ubicaciones = _ubicar_encabezados(filas, buscados | {"lob"})
+    if not buscados <= set(ubicaciones):
         raise ErrorGuia(
             "La hoja CC no tiene los encabezados Additional Reference, Post Date y Amount."
         )
     fila_encabezado, col_ref = ubicaciones["additional reference"]
     col_fecha = ubicaciones["post date"][1]
     col_monto = ubicaciones["amount"][1]
-    valores: list[str | None] = []
+    col_lob = ubicaciones["lob"][1] if "lob" in ubicaciones else None
+    columnas = [col_ref, col_fecha, col_monto] + ([col_lob] if col_lob is not None else [])
+    pares: list[tuple[str | None, str]] = []
     for fila in filas[fila_encabezado + 1 :]:
-        celdas = list(fila) + [None] * (max(col_ref, col_fecha, col_monto) + 1 - len(fila))
+        celdas = list(fila) + [None] * (max(columnas) + 1 - len(fila))
         if celdas[col_fecha] is None and celdas[col_monto] is None:
             continue  # Totales o notas debajo de los datos (B7, B11.1.5).
-        valor = limpiar_valor(celdas[col_ref])
+        valor = referencias.normalizar(limpiar_valor(celdas[col_ref]))
         if valor and valor.lower() != SIN_COMPROBANTE:
-            valores.append(valor)
-    return _distintos(valores)
+            lob = limpiar_valor(celdas[col_lob]) if col_lob is not None else None
+            pares.append((lob, valor))
+    return pares
+
+
+def leer_referencias_adicionales(filas: list[tuple[object, ...]]) -> list[str]:
+    """Valores distintos de Additional Reference (normalizados), sin sin comprobante."""
+    return _distintos(valor for _, valor in _leer_hoja_cc(filas))
 
 
 def leer_lista_lob(ruta: Path = RUTA_LOB) -> list[str]:
@@ -174,17 +184,24 @@ def leer_lista_lob(ruta: Path = RUTA_LOB) -> list[str]:
 def leer_guia(ruta: Path) -> dict[str, list[ValorCatalogo]]:
     """Devuelve los valores semilla de los siete catálogos a partir de la guía."""
     catalogos = leer_hoja_catalogos(_filas(ruta, HOJA_CATALOGOS))
-    catalogos["cat_lob"] = leer_lista_lob()
+    lobs = leer_lista_lob()
     resultado = {
         tabla: [ValorCatalogo(v, i) for i, v in enumerate(valores, start=1)]
         for tabla, valores in catalogos.items()
     }
+    pares = _leer_hoja_cc(_filas(ruta, HOJA_CC))
+    # Código de cierre: prefijo histórico más frecuente de cada LoB (Cambio 1, decisión C9).
+    sufijo = obtener_configuracion().SUFIJO_EXTRAORDINARIO
+    codigos = referencias.deducir_codigos(lobs, [(lob, ref) for lob, ref in pares if lob], sufijo)
+    resultado["cat_lob"] = [
+        ValorCatalogo(v, i, codigo_cierre=codigos[v]) for i, v in enumerate(lobs, start=1)
+    ]
     resultado["cat_next_action"] = [
         ValorCatalogo(v, i) for i, v in enumerate(NEXT_ACTION_INICIAL, start=1)
     ]
-    referencias = leer_referencias_adicionales(_filas(ruta, HOJA_CC))
+    valores_ref = _distintos(ref for _, ref in pares)
     resultado["cat_referencia_adicional"] = [
-        ValorCatalogo(v, i, deducir_periodo(v)) for i, v in enumerate(referencias, start=1)
+        ValorCatalogo(v, i, deducir_periodo(v)) for i, v in enumerate(valores_ref, start=1)
     ]
     return resultado
 
@@ -196,18 +213,30 @@ def sembrar_catalogos(
 
     Compara sin distinguir mayúsculas; ejecutarlo dos veces no duplica nada.
     Cada valor creado deja su auditoría CATALOGO_CREAR. No hace commit.
+    Las Additional Reference nacen históricas y cerradas (Cambio 1, R8). A las LoB sin
+    código de cierre se les pone el deducido de la guía; uno ya definido no se cambia.
     """
+    sufijo = obtener_configuracion().SUFIJO_EXTRAORDINARIO
     resumen: dict[str, tuple[int, int]] = {}
     for tabla, valores in datos.items():
         modelo = CATALOGOS[tabla]
         existentes = {v.lower() for v in sesion.scalars(select(modelo.valor))}
+        if tabla == "cat_lob":
+            _completar_codigos(sesion, valores)
         creados = 0
         for semilla in valores:
             if semilla.valor.lower() in existentes:
                 continue
             fila = modelo(valor=semilla.valor, orden=semilla.orden)
-            if semilla.periodo is not None:
+            if tabla == "cat_referencia_adicional":
+                campos = referencias.campos_historico(semilla.valor, sufijo)
+                campos["periodo"] = campos["periodo"] or semilla.periodo
+                for campo, valor in campos.items():
+                    setattr(fila, campo, valor)
+            elif semilla.periodo is not None:
                 fila.periodo = semilla.periodo  # type: ignore[attr-defined]
+            if semilla.codigo_cierre is not None:
+                fila.codigo_cierre = semilla.codigo_cierre  # type: ignore[attr-defined]
             sesion.add(fila)
             sesion.flush()
             auditoria_service.registrar(
@@ -222,6 +251,15 @@ def sembrar_catalogos(
             creados += 1
         resumen[tabla] = (creados, len(valores) - creados)
     return resumen
+
+
+def _completar_codigos(sesion: Session, valores: list[ValorCatalogo]) -> None:
+    """Pone el código de cierre deducido a las LoB existentes que aún no tienen uno."""
+    codigos = {v.valor.lower(): v.codigo_cierre for v in valores if v.codigo_cierre}
+    for fila in sesion.scalars(select(CatLob).where(CatLob.codigo_cierre.is_(None))):
+        codigo = codigos.get(fila.valor.lower())
+        if codigo:
+            fila.codigo_cierre = codigo
 
 
 def desactivar_fuera_de_lista(sesion: Session, tabla: str, valores: list[str]) -> int:

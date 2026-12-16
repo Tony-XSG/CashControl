@@ -137,3 +137,46 @@ def test_depurar_lob_desactiva_sin_borrar(tmp_path: Path, sesion: Session) -> No
         select(func.count()).select_from(Auditoria).where(Auditoria.accion == "CATALOGO_DESACTIVAR")
     )
     assert desactivaciones == 1
+
+
+def test_codigo_de_cierre_y_referencias_historicas(tmp_path: Path, sesion: Session) -> None:
+    """Cambio 1: la LoB toma el prefijo histórico más frecuente; las referencias nacen
+    históricas, cerradas e interpretadas."""
+    ruta = _crear_guia(tmp_path / "guia.xlsx")
+    from openpyxl import load_workbook
+
+    libro = load_workbook(ruta)
+    cc = libro["CC"]
+    cc.insert_rows(8)
+    for n, (lob, ref) in enumerate(
+        [("CPE", "xyz b3 01-26"), ("CPE", "XYZ B4 02-26 EXT"), ("CPE", "CPE B9 02-26")], 10
+    ):
+        cc.append([n, lob, "2026-09-01", ref, 1])
+    libro.save(ruta)
+    datos = leer_guia(ruta)
+    codigos = {v.valor: v.codigo_cierre for v in datos["cat_lob"]}
+    assert codigos["CPE"] == "XYZ" and codigos["CPE BRAZIL"] == "CPE BRAZIL"
+    sembrar_catalogos(sesion, datos)
+    sesion.commit()
+    assert sesion.scalar(select(CatLob.codigo_cierre).where(CatLob.valor == "CPE")) == "XYZ"
+    ref = sesion.scalar(
+        select(CatReferenciaAdicional).where(CatReferenciaAdicional.valor == "XYZ B4 02-26 EXT")
+    )
+    assert (ref.origen, ref.estado, ref.lob_codigo, ref.numero_b) == (
+        "historico",
+        "cerrado",
+        "XYZ",
+        4,
+    )
+    assert ref.periodo == "2026-02" and ref.es_extraordinario
+    libre = sesion.scalar(
+        select(CatReferenciaAdicional).where(CatReferenciaAdicional.valor == "REF ESPECIAL")
+    )
+    assert libre.origen == "historico" and libre.numero_b is None
+    # Un código ya definido por el administrador no se pisa al volver a sembrar.
+    sesion.execute(
+        CatLob.__table__.update().where(CatLob.valor == "CPE").values(codigo_cierre="PROPIO")
+    )
+    sesion.commit()
+    sembrar_catalogos(sesion, datos)
+    assert sesion.scalar(select(CatLob.codigo_cierre).where(CatLob.valor == "CPE")) == "PROPIO"

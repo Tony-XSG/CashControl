@@ -13,6 +13,9 @@
 {% if mensaje %}<p class="aviso-ok" role="status">{{ mensaje }}</p>{% endif %}
 {% include "_parciales/errores_generales.html" %}
 <p class="nota">Los valores no se borran: se desactivan. No se permiten duplicados (sin distinguir mayúsculas). Los inactivos siguen en los registros que ya los usan, pero no se pueden elegir.</p>
+{% if solo_lectura %}
+<p class="nota" role="note">&#128274; Additional Reference es de solo lectura aquí: sus valores nacen en Cierre de bancos o en la carga histórica.</p>
+{% else %}
 <details class="edicion"{% if v.valor or generales %} open{% endif %}>
   <summary>Agregar valor</summary>
   <form method="post" action="/catalogos/{{ tabla }}">
@@ -25,20 +28,10 @@
     <button type="submit">Agregar</button>
   </form>
 </details>
-{% if con_periodo %}
-<details class="edicion">
-  <summary>Generar las referencias del mes</summary>
-  <form method="post" action="/catalogos/cat_referencia_adicional/generar-mes">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <p class="nota">Crea «LoB MM-AA» con su periodo para cada LoB activa. Las que ya existan se omiten.</p>
-    <label>Mes <input type="month" name="mes" required value="{{ v.mes or '' }}"></label>
-    <button type="submit">Generar</button>
-  </form>
-</details>
 {% endif %}
 <div class="tabla">
 <table>
-  <thead><tr><th>Orden</th><th>Valor</th><th>Descripción</th>{% if con_periodo %}<th>Periodo</th>{% endif %}<th>Activo</th><th>Registros que lo usan</th><th>Acciones</th></tr></thead>
+  <thead><tr><th>Orden</th><th>Valor</th><th>Descripción</th>{% if con_periodo %}<th>Periodo</th>{% endif %}<th>Activo</th><th>Registros que lo usan</th>{% if not solo_lectura %}<th>Acciones</th>{% endif %}</tr></thead>
   <tbody>
   {% for item in valores %}{% set c = item.valor %}
   <tr{% if not c.activo %} class="inactivo"{% endif %}>
@@ -48,7 +41,7 @@
     {% if con_periodo %}<td>{{ c.periodo or "" }}</td>{% endif %}
     <td>{{ "Sí" if c.activo else "No" }}</td>
     <td class="numero">{{ item.usos }}</td>
-    <td class="acciones-catalogo">
+    {% if not solo_lectura %}<td class="acciones-catalogo">
       <form method="post" action="/catalogos/{{ tabla }}/{{ c.id }}/mover" class="en-linea">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
         <button type="submit" name="direccion" value="arriba" class="secondary outline" aria-label="Subir {{ c.valor }}"{% if loop.first %} disabled{% endif %}>Subir</button>
@@ -70,7 +63,7 @@
           <button type="submit">Guardar</button>
         </form>
       </details>
-    </td>
+    </td>{% endif %}
   </tr>
   {% endfor %}
   </tbody>

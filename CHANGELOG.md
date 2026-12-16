@@ -2,6 +2,18 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [Sin publicar] — Cambio 1: Additional Reference restringida y Cierre de bancos
+
+### CR-1: modelo, migración de datos, permisos y semillas
+- Migración 0002 (reversible): `cat_lob.codigo_cierre`; en `cat_referencia_adicional` los campos del cierre (código, número B, extraordinario y sufijo, estado, origen, nota, quién creó y cerró); en `asignaciones` quién y cuándo identificó la LoB y asignó la referencia; índices nuevos.
+- Migración de datos: cada Additional Reference existente se normaliza, se interpreta («CÓDIGO B<n> MM-AA [SUFIJO]») y queda histórica y cerrada; los valores iguales tras normalizar se unen; cada LoB recibe su código de cierre. Los conteos de estados no cambian.
+- `app/services/referencias.py`: normalizar, interpretar y generar referencias.
+- Permisos `referencia_adicional.editar`, `cierres.ver` y `cierres.administrar` (19 en total).
+- Variables `SUFIJO_EXTRAORDINARIO` y `CIERRE_MAX_LOTE`.
+- Semillas y carga histórica: las referencias nacen históricas, cerradas e interpretadas, y las LoB toman el código de cierre de sus referencias históricas.
+- Catálogos: Additional Reference pasa a solo lectura y se retira Generar mes.
+- Pruebas: P35 (sintética y con la guía anonimizada), formato de referencias, migración de datos y su reversión en SQLite y PostgreSQL.
+
 ## [0.9.0] - 2026-12-15 — Fase 8: catálogos, auditoría, endurecimiento y Docker
 
 ### Agregado

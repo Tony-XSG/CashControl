@@ -75,6 +75,7 @@ class Asignacion(ConCreadoEn, Base):
             "es_prima IS NULL OR es_prima IN ('Prima', 'No Prima')",
             name="es_prima",
         ),
+        Index(None, "lob_id", "referencia_adicional_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -91,5 +92,10 @@ class Asignacion(ConCreadoEn, Base):
     monto_centavos: Mapped[int] = mapped_column(BigInteger)
     actualizado_en: Mapped[datetime | None] = mapped_column(FechaHoraUTC(), onupdate=ahora_utc)
     actualizado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    # Cuándo y quién identificó la LoB y asignó la referencia (Cambio 1, sección 4).
+    lob_asignado_en: Mapped[datetime | None] = mapped_column(FechaHoraUTC())
+    lob_asignado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    ref_asignada_en: Mapped[datetime | None] = mapped_column(FechaHoraUTC())
+    ref_asignada_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
 
     movimiento: Mapped[Movimiento] = relationship(back_populates="asignaciones")

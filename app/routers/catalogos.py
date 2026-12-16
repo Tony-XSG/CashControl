@@ -44,6 +44,7 @@ def _pantalla(
         "catalogos": [(t, d[0]) for t, d in DEFINICION.items()],
         "valores": catalogos_service.listar(db, tabla),
         "con_periodo": tabla == REFERENCIAS,
+        "solo_lectura": tabla == REFERENCIAS,
         "mensaje": request.query_params.get("mensaje"),
         "generales": errores or [],
         "v": valores or {},
@@ -95,20 +96,6 @@ async def agregar(tabla: str, request: Request, ctx: Editor, db: Db) -> Response
 
     valores = {k: _texto(form, k) for k in ("valor", "descripcion", "periodo")}
     return _ejecutar(request, db, tabla, accion, valores)
-
-
-@router.post("/cat_referencia_adicional/generar-mes")
-async def generar_mes(request: Request, ctx: Editor, db: Db) -> Response:
-    """Crea las referencias «LoB MM-AA» del mes elegido para cada LoB activa."""
-    form = await request.form()
-
-    def accion() -> str:
-        creados, omitidos = catalogos_service.generar_mes(
-            db, _texto(form, "mes"), ctx.usuario, auth_service.cliente_de(request)
-        )
-        return f"Se crearon {creados} referencias; {omitidos} ya existían."
-
-    return _ejecutar(request, db, REFERENCIAS, accion, {"mes": _texto(form, "mes")})
 
 
 @router.post("/{tabla}/{valor_id}")

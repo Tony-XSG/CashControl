@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.auditoria import Auditoria
-from app.models.catalogos import CatLob, CatReferenciaAdicional
+from app.models.catalogos import CatLob
 from app.services import catalogos_service
 from app.services.validacion import ErrorEdicion
 from tests.integration.edicion_comun import preparar, usuario
@@ -97,37 +97,23 @@ def test_reordenar(web) -> None:
     assert respuesta.status_code == 400
 
 
-def test_periodo_solo_en_referencias_y_con_formato(web) -> None:
-    preparar(web)
+def test_referencias_de_solo_lectura_en_catalogos(web) -> None:
+    """Cambio 1 (7.6): Additional Reference solo nace en Cierre de bancos o la carga histórica."""
+    cat = preparar(web)
     with web.fabrica() as s:
         u = usuario(s, "admin_bancos")
-        with pytest.raises(ErrorEdicion, match="AAAA-MM"):
-            catalogos_service.crear(s, "cat_referencia_adicional", "X 13-26", u, periodo="2026-13")
-        fila = catalogos_service.crear(
-            s, "cat_referencia_adicional", "X 09-26", u, periodo="2026-09"
-        )
-        assert fila.periodo == "2026-09"
-
-
-def test_generar_mes_crea_una_referencia_por_lob_activa(web) -> None:
-    cat = preparar(web)
-    with web.fabrica.begin() as s:
-        s.get(CatLob, cat["lob"][2]).activo = False
+        with pytest.raises(ErrorEdicion, match="solo lectura"):
+            catalogos_service.crear(s, "cat_referencia_adicional", "X B1 09-26", u)
+        with pytest.raises(ErrorEdicion, match="solo lectura"):
+            catalogos_service.cambiar_activo(s, "cat_referencia_adicional", cat["ref"][0], False, u)
     admin = web.con_sesion("admin_bancos")
-    url = "/catalogos/cat_referencia_adicional/generar-mes"
-    respuesta = _post(web, admin, url, {"mes": "2026-09"})
-    assert respuesta.status_code == 303
-    assert (
-        "Se crearon 2 referencias; 0 ya existían." in admin.get(respuesta.headers["location"]).text
+    html = admin.get("/catalogos/cat_referencia_adicional").text
+    assert "solo lectura" in html and "Renombrar" not in html and "Agregar valor" not in html
+    respuesta = _post(
+        web, admin, f"/catalogos/cat_referencia_adicional/{cat['ref'][0]}", {"valor": "Y"}
     )
-    with web.fabrica() as s:
-        nuevas = s.scalars(
-            select(CatReferenciaAdicional).where(CatReferenciaAdicional.periodo == "2026-09")
-        )
-        assert sorted(r.valor for r in nuevas) == ["LOB PRUEBA A 09-26", "LOB PRUEBA B 09-26"]
-    respuesta = _post(web, admin, url, {"mes": "2026-09"})
-    assert (
-        "Se crearon 0 referencias; 2 ya existían." in admin.get(respuesta.headers["location"]).text
+    assert respuesta.status_code == 400
+    respuesta = _post(
+        web, admin, "/catalogos/cat_referencia_adicional/generar-mes", {"mes": "2026-09"}
     )
-    assert _post(web, admin, url, {"mes": "septiembre"}).status_code == 400
-    assert len(_acciones(web, "CATALOGO_CREAR")) == 2
+    assert respuesta.status_code in (400, 404, 405)

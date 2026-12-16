@@ -16,9 +16,6 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-# TODO fase 8: en producción las migraciones usan un usuario con permisos de DDL
-# distinto del usuario de la aplicación (B10.17).
-
 
 def renderizar_tipo(tipo: str, objeto: object, contexto: object) -> str | bool:
     """Escribe FechaHoraUTC como sa.DateTime() para que la migración no dependa de app."""
@@ -49,7 +46,14 @@ def ejecutar_sin_conexion() -> None:
 def ejecutar_con_conexion() -> None:
     """Aplica las migraciones conectándose a la base."""
     motor = crear_motor(_url_base_datos(), sin_pool=True)
+    es_sqlite = motor.dialect.name == "sqlite"
     with motor.connect() as conexion:
+        if es_sqlite:
+            # SQLite recrea las tablas en modo batch (DROP + RENAME): con datos, las llaves
+            # foráneas activas impedirían el DROP. Se apagan durante la migración y al final
+            # se comprueba que no quedó ninguna referencia rota.
+            conexion.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            conexion.commit()
         context.configure(
             connection=conexion,
             target_metadata=target_metadata,
@@ -58,6 +62,12 @@ def ejecutar_con_conexion() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+        if es_sqlite:
+            rotas = conexion.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            conexion.exec_driver_sql("PRAGMA foreign_keys=ON")
+            conexion.commit()
+            if rotas:
+                raise RuntimeError(f"La migración dejó {len(rotas)} llaves foráneas rotas.")
 
 
 if context.is_offline_mode():

@@ -28,7 +28,7 @@ PERMISOS: dict[str, tuple[str, frozenset[str]]] = {
     "registros.editar_banco": ("Editar campos del banco", frozenset({ADMIN})),
     "registros.eliminar": ("Eliminar y restaurar movimientos", frozenset({ADMIN})),
     "asignaciones.editar": (
-        "Clasificar (LoB, Prima, referencia adicional, póliza, asegurado) y separar",
+        "Clasificar (LoB, Prima, póliza, asegurado) y separar",
         frozenset({ADMIN, ANALISTA}),
     ),
     "registros.marcar_por_confirmar": (
@@ -44,6 +44,19 @@ PERMISOS: dict[str, tuple[str, frozenset[str]]] = {
     "catalogos.editar": ("Editar catálogos", frozenset({ADMIN})),
     "usuarios.administrar": ("Gestionar usuarios", frozenset({ADMIN})),
     "auditoria.ver_global": ("Ver la bitácora global", frozenset({ADMIN})),
+    # Cambio 1: Additional Reference y sin comprobante solo los cambia el administrador.
+    "referencia_adicional.editar": (
+        "Asignar, cambiar o quitar Additional Reference y sin comprobante",
+        frozenset({ADMIN}),
+    ),
+    "cierres.ver": (
+        "Ver Cierre de bancos",
+        frozenset({ADMIN, ANALISTA, LECTURA}),
+    ),
+    "cierres.administrar": (
+        "Crear, asignar, quitar, cerrar y reabrir cierres de bancos",
+        frozenset({ADMIN}),
+    ),
     "cuenta.propia": (
         "Cambiar su contraseña y ver sus sesiones",
         frozenset({ADMIN, ANALISTA, LECTURA}),
@@ -82,7 +95,7 @@ def _obtener_o_crear_permiso(sesion: Session, codigo: str, resultado: ResultadoR
 
 
 def sembrar_roles_permisos(sesion: Session) -> ResultadoRoles:
-    """Deja en la base exactamente los 3 roles, los 16 permisos y la matriz de B9.
+    """Deja en la base exactamente los 3 roles, los 19 permisos y la matriz de B9.
 
     No hace commit: quien llama decide la transacción.
     """

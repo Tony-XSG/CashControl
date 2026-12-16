@@ -224,8 +224,9 @@ valores no se borran: un valor desactivado deja de ofrecerse en las listas, pero
 que ya lo usan lo conservan. Al renombrar se muestra cuántos registros lo usan. No se aceptan
 duplicados (sin distinguir mayúsculas).
 
-En Referencia adicional, **Generar mes** crea «LoB MM-AA» para cada LoB activa del periodo que
-elijas (AAAA-MM) y omite las que ya existen. Todo cambio queda en la auditoría.
+En LoB, cada línea tiene su **código de cierre** (por ejemplo CPE, LCF EVT o PAT-CONS), que es
+el prefijo de sus Additional Reference; varias LoB pueden compartirlo. Additional Reference es de
+solo lectura en Catálogos: sus valores nacen en Cierre de bancos o en la carga histórica.
 
 ## Auditoría
 
@@ -301,7 +302,7 @@ bash (macOS o Linux):
 ```
 
 - `alembic upgrade head` crea las 19 tablas en la base de `DATABASE_URL` (por defecto `data/app.db`).
-- `scripts.sembrar_catalogos` crea los 3 roles, los 16 permisos y los siete catálogos, y muestra
+- `scripts.sembrar_catalogos` crea los 3 roles, los 19 permisos y los siete catálogos, y muestra
   cuántos valores leyó y creó en cada uno. Acepta `--archivo RUTA` para otra ubicación de la guía.
 - `scripts.crear_admin` pide usuario, nombre, correo y contraseña (sin eco). La contraseña debe
   tener al menos 12 caracteres, letras y números, ser distinta del usuario y del correo y no estar
@@ -309,6 +310,23 @@ bash (macOS o Linux):
 - Las LoB salen de `seeds/cat_lob.txt` (58 valores). Para desactivar, sin borrar, las LoB que
   ya no estén en esa lista, agrega `--depurar-lob` (solo hace falta una vez).
 - Solo roles y permisos: `python -m seeds.roles_permisos`.
+
+Después de traer una versión nueva del código, actualiza la base y los permisos (no borra
+datos; las semillas se pueden repetir):
+
+PowerShell (Windows):
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m seeds.roles_permisos
+```
+
+bash (macOS o Linux):
+```bash
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m seeds.roles_permisos
+```
 
 Para revertir todas las tablas (borra los datos):
 

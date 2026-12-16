@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, ValidationError, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.services.referencias import ErrorReferencia, normalizar_sufijo
+
 # Valor de ejemplo publicado en .env.example. En producción se rechaza.
 SECRET_KEY_EJEMPLO = "cambia-esta-llave-por-una-aleatoria-de-32-bytes-o-mas"
 LONGITUD_MINIMA_SECRET_KEY = 32
@@ -34,6 +36,9 @@ class Configuracion(BaseSettings):
     # Llave Fernet para cifrar respaldos (scripts/respaldar.py). Obligatoria en producción
     # solo para respaldar; la aplicación web no la usa.
     RESPALDO_CLAVE: str = ""
+    # Cierre de bancos (Cambio 1): sufijo extraordinario por defecto y tamaño máximo de lote.
+    SUFIJO_EXTRAORDINARIO: str = "EXT"
+    CIERRE_MAX_LOTE: int = Field(default=5000, ge=1)
 
     @field_validator("ALLOWED_HOSTS", mode="before")
     @classmethod
@@ -42,6 +47,18 @@ class Configuracion(BaseSettings):
         if isinstance(valor, str):
             return [h.strip() for h in valor.split(",") if h.strip()]
         return valor
+
+    @field_validator("SUFIJO_EXTRAORDINARIO")
+    @classmethod
+    def validar_sufijo(cls, valor: str) -> str:
+        """El sufijo por defecto debe poder formar parte de una referencia (EXT, EXT - 1)."""
+        try:
+            sufijo = normalizar_sufijo(valor)
+        except ErrorReferencia as error:
+            raise ValueError(str(error)) from error
+        if not sufijo:
+            raise ValueError("es obligatorio")
+        return sufijo
 
     @field_validator("APP_TIMEZONE")
     @classmethod

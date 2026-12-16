@@ -140,6 +140,14 @@ def test_p03_y_p04_carga_en_base_vacia(guia) -> None:  # type: ignore[no-untyped
         primas = Counter(s.scalars(select(Asignacion.es_prima)))
         assert primas == {"Prima": 122, "No Prima": 38}
         assert _contar(s, select(func.count()).select_from(CatReferenciaAdicional)) == 17
+        # P35 con la guía (Cambio 1): todas históricas y cerradas. La guía trae 12 con formato
+        # completo, 4 sin mes y 1 sin estructura; el Cambio 1 decía 13 y 3 (ver DECISIONES).
+        refs = list(s.scalars(select(CatReferenciaAdicional)))
+        assert {(r.origen, r.estado) for r in refs} == {("historico", "cerrado")}
+        completas = [r for r in refs if r.numero_b is not None and r.periodo]
+        sin_mes = [r for r in refs if r.numero_b is not None and not r.periodo]
+        libres = [r.valor for r in refs if r.numero_b is None]
+        assert (len(completas), len(sin_mes), libres) == (12, 4, ["BDX06-26 EVE CASH CALL"])
         assert _contar(s, select(func.count(func.distinct(Movimiento.account)))) == 14
         assert _contar(s, select(func.count(func.distinct(Asignacion.lob_id)))) == 11
 

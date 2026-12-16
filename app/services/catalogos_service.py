@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.models.catalogos import (
     CATALOGOS,
     CatalogoBase,
-    CatLob,
     CatReferenciaAdicional,
 )
 from app.models.comentarios import Comentario
@@ -158,6 +157,7 @@ def crear(
     cliente: Cliente | None = None,
 ) -> CatalogoBase:
     """Agrega un valor activo al final del catálogo (CATALOGO_CREAR)."""
+    _exigir_editable(tabla)
     modelo = modelo_de(tabla)
     texto = _limpiar_valor(valor)
     if _existe(db, modelo, texto):
@@ -170,6 +170,18 @@ def crear(
     db.flush()
     _auditar(db, "CATALOGO_CREAR", tabla, fila, usuario, None, _foto(fila), cliente)
     return fila
+
+
+SOLO_LECTURA = (
+    "Additional Reference es de solo lectura en Catálogos: sus valores nacen en Cierre de "
+    "bancos o en la carga histórica."
+)
+
+
+def _exigir_editable(tabla: str) -> None:
+    """Cambio 1 (7.6): cat_referencia_adicional no se edita desde Catálogos."""
+    if tabla == REFERENCIAS:
+        raise ErrorEdicion(SOLO_LECTURA)
 
 
 def _obtener(db: Session, tabla: str, valor_id: int) -> CatalogoBase:
@@ -191,6 +203,7 @@ def editar(
     cliente: Cliente | None = None,
 ) -> int:
     """Renombra o cambia descripción y periodo (CATALOGO_EDITAR). Devuelve los usos."""
+    _exigir_editable(tabla)
     fila = _obtener(db, tabla, valor_id)
     texto = _limpiar_valor(valor)
     if _existe(db, type(fila), texto, excepto=fila.id):
@@ -229,6 +242,7 @@ def cambiar_activo(
     cliente: Cliente | None = None,
 ) -> CatalogoBase:
     """Activa o desactiva. Desactivar audita CATALOGO_DESACTIVAR; activar, CATALOGO_EDITAR."""
+    _exigir_editable(tabla)
     fila = _obtener(db, tabla, valor_id)
     if fila.activo == activo:
         raise ErrorEdicion("No hay cambios que guardar.")
@@ -248,6 +262,7 @@ def mover(
     cliente: Cliente | None = None,
 ) -> None:
     """Sube o baja un lugar el valor (CATALOGO_EDITAR). Renumera el orden de 1 a n."""
+    _exigir_editable(tabla)
     if direccion not in ("arriba", "abajo"):
         raise ErrorEdicion("Dirección inválida.")
     modelo = modelo_de(tabla)
@@ -273,29 +288,3 @@ def mover(
         {"orden": filas[destino].orden},
         cliente,
     )
-
-
-def generar_mes(
-    db: Session, periodo: str | None, usuario: Usuario, cliente: Cliente | None = None
-) -> tuple[int, int]:
-    """Crea «LoB MM-AA» con su periodo para cada LoB activa (decisión de Dani, 2026-12-15).
-
-    Los valores que ya existen se omiten. Devuelve (creados, omitidos).
-    """
-    texto = _limpiar_periodo(REFERENCIAS, periodo)
-    if texto is None:
-        raise ErrorEdicion("Elige el mes (AAAA-MM).")
-    anio, mes = texto.split("-")
-    sufijo = f"{mes}-{anio[2:]}"
-    creados = omitidos = 0
-    lobs = db.scalars(
-        select(CatLob).where(CatLob.activo.is_(True)).order_by(CatLob.orden, CatLob.valor)
-    )
-    for lob in list(lobs):
-        valor = f"{lob.valor} {sufijo}"[:VALOR_MAX]
-        if _existe(db, CatReferenciaAdicional, valor):
-            omitidos += 1
-            continue
-        crear(db, REFERENCIAS, valor, usuario, periodo=texto, cliente=cliente)
-        creados += 1
-    return creados, omitidos

@@ -39,6 +39,8 @@ os.environ.update(
         "SESION_INACTIVIDAD_MIN": "30",
         "MAX_UPLOAD_MB": "25",
         "RESPALDO_CLAVE": "",
+        "SUFIJO_EXTRAORDINARIO": "EXT",
+        "CIERRE_MAX_LOTE": "5000",
     }
 )
 

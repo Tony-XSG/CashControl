@@ -28,6 +28,10 @@ def sembrar_catalogos_prueba(s: Session) -> dict[str, list[int]]:
         ("owner", CatOwner, ("Owner Uno", "Owner Dos")),
     ):
         objetos = [modelo(valor=v, orden=i) for i, v in enumerate(valores)]
+        if modelo is CatReferenciaAdicional:
+            # Como las referencias migradas: históricas y cerradas (Cambio 1).
+            for objeto in objetos:
+                objeto.origen, objeto.estado = "historico", "cerrado"  # type: ignore[attr-defined]
         s.add_all(objetos)
         s.flush()
         ids[clave] = [o.id for o in objetos]
