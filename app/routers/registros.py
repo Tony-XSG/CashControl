@@ -32,6 +32,7 @@ from app.services import (
     comentarios_service,
     confirmacion_service,
     movimientos_service,
+    referencia_service,
     registro_service,
 )
 from app.services.movimientos_service import CLAVES_ORDEN, TAMANOS_PAGINA, Filtros
@@ -309,6 +310,10 @@ def mostrar_panel(
         datos["lobs"] = _activos_y_usados(db, CatLob, {a.lob_id for a in partes})
         datos["referencias"] = _activos_y_usados(
             db, CatReferenciaAdicional, {a.referencia_adicional_id for a in partes}
+        )
+    if pestana == "detalle" and ctx.puede(referencia_service.PERMISO):
+        datos["cierres_abiertos"] = referencia_service.cierres_abiertos_para(
+            db, fila.asignacion.lob_id
         )
     if pestana == "separacion":
         datos["filas_separacion"] = (valores or {}).get("partes") or [

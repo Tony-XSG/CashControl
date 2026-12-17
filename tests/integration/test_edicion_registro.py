@@ -45,7 +45,6 @@ def test_clasificar_guarda_y_audita_solo_lo_que_cambia(web) -> None:
     datos = {
         "lob_id": str(cat["lob"][1]),
         "es_prima": "Prima",
-        "referencia_adicional_id": str(cat["ref"][0]),
         "policy_number": "POL-001",
         "insured": "Asegurado Nuevo",
     }
@@ -54,11 +53,14 @@ def test_clasificar_guarda_y_audita_solo_lo_que_cambia(web) -> None:
     with web.fabrica() as s:
         a = s.get(Asignacion, cat["asig"])
         assert (a.lob_id, a.es_prima, a.insured) == (cat["lob"][1], "Prima", "Asegurado Nuevo")
+        # Cambio 1, sección 4: quién y cuándo identificó la LoB.
+        assert a.lob_asignado_en is not None
+        assert a.lob_asignado_por_id == usuario(s, "analista").id
+        assert a.ref_asignada_en is None
     (fila,) = _auditoria(web, "ASIG_EDITAR")
     assert json.loads(fila.antes) == {
         "lob": None,
         "es_prima": None,
-        "referencia_adicional": None,
         "policy_number": None,
         "insured": None,
     }
@@ -66,11 +68,17 @@ def test_clasificar_guarda_y_audita_solo_lo_que_cambia(web) -> None:
     assert "sin_comprobante" not in json.loads(fila.despues)
 
 
-def test_clasificar_rechaza_referencia_y_sin_comprobante(web) -> None:
+def test_clasificar_no_escribe_referencia_ni_sin_comprobante(web) -> None:
+    """Cambio 1: la clasificación ya no tiene esos campos; el administrador usa Cambiar."""
+    assert "referencia_adicional_id" not in DatosClasificacion.__dataclass_fields__
+    assert "sin_comprobante" not in DatosClasificacion.__dataclass_fields__
     cat = preparar(web)
-    datos = DatosClasificacion(referencia_adicional_id=cat["ref"][0], sin_comprobante=True)
-    with web.fabrica() as s, pytest.raises(ErrorEdicion, match="no ambos"):
-        registro_service.editar_clasificacion(s, cat["asig"], datos, usuario(s, "analista"))
+    cliente = web.con_sesion("admin_bancos")
+    datos = {"insured": "X", "referencia_adicional_id": str(cat["ref"][0])}
+    respuesta = _post(web, cliente, f"/registros/{cat['asig']}/clasificacion", datos)
+    assert respuesta.status_code == 400 and "botón Cambiar" in respuesta.text
+    with web.fabrica() as s:
+        assert s.get(Asignacion, cat["asig"]).referencia_adicional_id is None
 
 
 def test_clasificar_sin_cambios_y_parte_de_separacion_sin_insured(web) -> None:
@@ -351,7 +359,7 @@ def test_p22_una_falla_no_deja_cambios_ni_auditoria(web) -> None:
     """Si la operación se rechaza, no queda ni el cambio ni su fila de auditoría."""
     cat = preparar(web)
     cliente = web.con_sesion("analista")
-    datos = {"referencia_adicional_id": str(cat["ref"][0]), "sin_comprobante": "1"}
+    datos = {"insured": "Asegurado", "es_prima": "Prima mala"}
     assert _post(web, cliente, f"/registros/{cat['asig']}/clasificacion", datos).status_code == 400
     assert _auditoria(web, "ASIG_EDITAR") == []
 

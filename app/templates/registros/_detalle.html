@@ -26,6 +26,10 @@
       {% endfor %}
       <label>Monto original <input name="monto" inputmode="decimal" required value="{{ vb.monto if vb else (m.monto_original_centavos | monto) }}"></label>
       <label>Motivo del cambio (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300">{{ vb.motivo if vb else '' }}</textarea></label>
+      {% if partes | selectattr("referencia_adicional_id") | list or partes | selectattr("sin_comprobante") | list %}
+      <p class="nota">Este movimiento tiene Additional Reference o sin comprobante: para cambiar el monto se pide tu contraseña y el cierre debe estar abierto.</p>
+      <label>Tu contraseña (solo si cambias el monto) <input type="password" name="mi_password" autocomplete="current-password"></label>
+      {% endif %}
       <button type="submit">Guardar datos del banco</button>
     </form>
   </details>
@@ -34,15 +38,34 @@
   <dl class="datos">
     <dt>LoB</dt><dd>{{ fila.lob or "" }}</dd>
     <dt>Prima</dt><dd>{{ a.es_prima or "" }}</dd>
-    <dt>Additional Reference</dt><dd>{{ fila.referencia_adicional or "" }}{% if a.sin_comprobante %} Sin comprobante{% endif %}</dd>
+    <dt>Additional Reference</dt><dd>{% if not ctx.puede("referencia_adicional.editar") %}<span class="candado" title="Solo lectura: solo el administrador de bancos la modifica" aria-label="Solo lectura">🔒</span> {% endif %}{{ fila.referencia_adicional or "" }}{% if a.sin_comprobante %} Sin comprobante{% endif %}</dd>
     <dt>Policy Number</dt><dd>{{ a.policy_number or "" }}</dd>
     <dt>Insured</dt><dd>{{ a.insured or "" }}</dd>
     <dt>Amount</dt><dd class="numero">{{ a.monto_centavos | monto }}</dd>
   </dl>
+  {% if editable and ctx.puede("referencia_adicional.editar") %}
+  {%- set vr = v.referencia or {} -%}
+  {%- set ref_sel = (vr.referencia_adicional_id if vr else (a.referencia_adicional_id or "")) | string -%}
+  <details class="edicion"{% if vr %} open{% endif %}>
+    <summary>Cambiar Additional Reference</summary>
+    <form method="post" action="{{ base }}/referencia" hx-post="{{ base }}/referencia" hx-target="#panel" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <p class="nota">Solo aparecen los cierres abiertos cuyo código coincide con el de la LoB de este registro. Asignar por primera vez o marcar sin comprobante pide tu contraseña; cambiar, quitar o desmarcar pide además un motivo.</p>
+      <label>Additional Reference
+        <select name="referencia_adicional_id"><option value="">(ninguna: quitar)</option>
+        {% if a.referencia_adicional_id and not (cierres_abiertos | selectattr("id", "equalto", a.referencia_adicional_id) | list) %}<option value="{{ a.referencia_adicional_id }}"{% if ref_sel == a.referencia_adicional_id | string %} selected{% endif %}>{{ fila.referencia_adicional }} (actual)</option>{% endif %}
+        {% for r in cierres_abiertos %}<option value="{{ r.id }}"{% if r.id | string == ref_sel %} selected{% endif %}>{{ r.valor }}</option>{% endfor %}
+        </select></label>
+      <label><input type="checkbox" name="sin_comprobante" value="1"{% if (vr.sin_comprobante if vr else a.sin_comprobante) %} checked{% endif %}> Sin comprobante</label>
+      <label>Motivo (10 a 300 caracteres; obligatorio al cambiar, quitar o desmarcar) <textarea name="motivo" maxlength="300">{{ vr.motivo if vr else '' }}</textarea></label>
+      <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+      <button type="submit">Guardar Additional Reference</button>
+    </form>
+  </details>
+  {% endif %}
   {% if editable and ctx.puede("asignaciones.editar") %}
   {%- set vc = v.clasificacion or {} -%}
   {%- set lob_sel = (vc.lob_id if vc else (a.lob_id or "")) | string -%}
-  {%- set ref_sel = (vc.referencia_adicional_id if vc else (a.referencia_adicional_id or "")) | string -%}
   {%- set prima_sel = vc.es_prima if vc else (a.es_prima or "") -%}
   <details class="edicion"{% if vc %} open{% endif %}>
     <summary>Clasificar</summary>
@@ -56,11 +79,6 @@
         <select name="es_prima"><option value="">(vacío)</option>
         {% for op in ("Prima", "No Prima") %}<option{% if op == prima_sel %} selected{% endif %}>{{ op }}</option>{% endfor %}
         </select></label>
-      <label>Additional Reference
-        <select name="referencia_adicional_id"><option value="">(ninguna)</option>
-        {% for r in referencias %}<option value="{{ r.id }}"{% if r.id | string == ref_sel %} selected{% endif %}>{{ r.valor }}{% if not r.activo %} (inactiva){% endif %}</option>{% endfor %}
-        </select></label>
-      <label><input type="checkbox" name="sin_comprobante" value="1"{% if (vc.sin_comprobante if vc else a.sin_comprobante) %} checked{% endif %}> Sin comprobante</label>
       <label>Policy Number <input name="policy_number" maxlength="100" value="{{ vc.policy_number if vc else (a.policy_number or '') }}"></label>
       <label>Insured <input name="insured" maxlength="300" value="{{ vc.insured if vc else (a.insured or '') }}"></label>
       <button type="submit">Guardar clasificación</button>

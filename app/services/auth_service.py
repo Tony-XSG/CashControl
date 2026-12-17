@@ -136,10 +136,49 @@ def cambiar_password(
     return sesion
 
 
-def confirmar_identidad(usuario: Usuario, password: str) -> None:
-    """Acciones de alto riesgo: exige volver a escribir la contraseña propia (B10.14)."""
-    if not passwords.verificar(usuario.password_hash, password):
-        raise ErrorValidacion(["Tu contraseña no es correcta."])
+MSG_REAUTH_FALLIDA = "Tu contraseña no es correcta."
+MSG_REAUTH_BLOQUEO = (
+    "Tu contraseña no es correcta. Tu usuario quedó bloqueado 15 minutos "
+    "y se cerraron tus sesiones."
+)
+MSG_USUARIO_BLOQUEADO = "Tu usuario está bloqueado temporalmente. Inténtalo más tarde."
+
+
+def exigir_reautenticacion(db: Session, usuario: Usuario, password: str, cliente: Cliente) -> None:
+    """Exige volver a escribir la contraseña propia (R6, B10.14).
+
+    Único servicio para todas las acciones protegidas. Un fallo cuenta para el bloqueo de
+    B10.2 y se audita como REAUTH_FAIL en una transacción propia, para que quede aunque la
+    acción se deshaga. Al quinto fallo el usuario queda bloqueado 15 minutos y se revocan
+    todas sus sesiones. Una contraseña vacía también cuenta (P27). La contraseña nunca se
+    escribe en auditoría ni en logs.
+    Debe llamarse antes de cualquier escritura de la acción.
+    """
+    if usuario.bloqueado_hasta is not None and usuario.bloqueado_hasta > reloj.ahora():
+        raise ErrorValidacion([MSG_USUARIO_BLOQUEADO])
+    if passwords.verificar(usuario.password_hash, password):
+        if usuario.intentos_fallidos:
+            usuario.intentos_fallidos = 0
+        return
+    with Session(bind=db.get_bind()) as propia:
+        fila = propia.get(Usuario, usuario.id)
+        if fila is None:  # pragma: no cover - el usuario en sesión siempre existe
+            raise ErrorValidacion([MSG_REAUTH_FALLIDA])
+        bloqueado = _registrar_fallo_contrasena(fila)
+        if bloqueado:
+            sessions.revocar_todas(propia, fila.id)
+        auditoria_service.registrar(
+            propia,
+            "REAUTH_FAIL",
+            usuario=fila,
+            detalle="Contraseña incorrecta; usuario bloqueado 15 minutos"
+            if bloqueado
+            else "Contraseña incorrecta",
+            ip=cliente.ip,
+            user_agent=cliente.user_agent,
+        )
+        propia.commit()
+    raise ErrorValidacion([MSG_REAUTH_BLOQUEO if bloqueado else MSG_REAUTH_FALLIDA])
 
 
 def cliente_de(request: object) -> Cliente:

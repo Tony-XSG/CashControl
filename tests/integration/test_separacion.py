@@ -13,6 +13,7 @@ from app.models.movimientos import Asignacion, Movimiento
 from app.services import separacion_service
 from app.services.separacion_service import ParteEntrada
 from app.services.validacion import ErrorEdicion
+from tests.conftest import PASSWORD_PRUEBA
 from tests.integration.edicion_comun import preparar, usuario
 from tests.sinteticos import comentar, crear_movimiento
 
@@ -128,9 +129,21 @@ def test_p15_s7_partes_identicas_piden_casilla(web) -> None:
 
 
 def test_p15_s8_referencia_y_sin_comprobante(web) -> None:
+    """S8, ahora solo para el administrador de bancos (Cambio 1, R1)."""
     cat = preparar(web)
-    parte = _parte("100", referencia_adicional_id=cat["ref"][0], sin_comprobante=True)
-    assert separacion_service.MSG_S8 in _error(web, cat["mov"], [parte])
+    parte = _parte(
+        "100", id=cat["asig"], referencia_adicional_id=cat["ref"][0], sin_comprobante=True
+    )
+    with web.fabrica() as s, pytest.raises(ErrorEdicion) as info:
+        separacion_service.guardar_separacion(
+            s,
+            cat["mov"],
+            [parte],
+            usuario(s, "admin_bancos"),
+            puede_referencia=True,
+            password=PASSWORD_PRUEBA,
+        )
+    assert any(separacion_service.MSG_S8 in e for e in info.value.errores)
 
 
 def test_p15_s9_movimiento_confirmado(web) -> None:

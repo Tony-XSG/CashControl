@@ -1,6 +1,6 @@
 """Acciones del panel del registro: clasificar, separar, comentar, Por confirmar, confirmar el
-monto, editar datos del banco, eliminar y restaurar. El servidor valida todo; la pantalla solo
-ayuda."""
+monto, cambiar Additional Reference, editar datos del banco, eliminar y restaurar. El servidor
+valida todo; la pantalla solo ayuda."""
 
 from collections.abc import Callable
 from datetime import date
@@ -16,16 +16,18 @@ from app.models.movimientos import Asignacion
 from app.routers.registros import mostrar_panel
 from app.security.permisos import Contexto, Db, requiere_permiso
 from app.services import (
+    auditoria_service,
     auth_service,
     comentarios_service,
     confirmacion_service,
+    referencia_service,
     registro_service,
     separacion_service,
 )
 from app.services.comentarios_service import DatosComentario
+from app.services.referencia_service import ErrorPermisoCampo
 from app.services.registro_service import DatosBanco, DatosClasificacion
 from app.services.separacion_service import ParteEntrada
-from app.services.usuarios_service import ErrorValidacion
 from app.services.validacion import ErrorEdicion
 
 router = APIRouter(prefix="/registros")
@@ -43,14 +45,37 @@ EditorBanco = _con("registros.editar_banco")
 Eliminador = _con("registros.eliminar")
 Confirmador = _con("confirmaciones.confirmar")
 Reabridor = _con("confirmaciones.reabrir")
+EditorReferencia = _con(referencia_service.PERMISO)
+
+CAMPOS_PROTEGIDOS = ("referencia_adicional_id", "sin_comprobante")
 
 
-def _identidad(ctx: Contexto, form: FormData) -> None:
-    """B10.14: eliminar y restaurar exigen volver a escribir la contraseña propia."""
-    try:
-        auth_service.confirmar_identidad(ctx.usuario, _texto(form, "mi_password"))
-    except ErrorValidacion as error:
-        raise ErrorEdicion(error.errores) from error
+def _identidad(request: Request, ctx: Contexto, db: Session, form: FormData) -> None:
+    """B10.14 y R6: eliminar y restaurar exigen volver a escribir la contraseña propia."""
+    referencia_service.reautenticar(
+        db, ctx.usuario, _texto(form, "mi_password"), auth_service.cliente_de(request)
+    )
+
+
+def _campos_protegidos(ctx: Contexto, form: FormData, asignacion: Asignacion) -> None:
+    """R1 y R2 en las rutas que no son Cambiar: estos campos nunca se escriben aquí.
+
+    Sin el permiso, un valor distinto del actual es 403 y uno igual se ignora. El
+    administrador recibe un aviso para usar Cambiar, que pide contraseña y motivo.
+    """
+    if not any(campo in form for campo in CAMPOS_PROTEGIDOS):
+        return
+    actual_ref = asignacion.referencia_adicional_id
+    actual_sin = bool(asignacion.sin_comprobante)
+    nuevo_ref = actual_ref
+    if "referencia_adicional_id" in form:
+        nuevo_ref = _id(form.get("referencia_adicional_id"))
+    nuevo_sin = _si(form, "sin_comprobante") if "sin_comprobante" in form else actual_sin
+    referencia_service.exigir_permiso_campo(
+        ctx.puede(referencia_service.PERMISO), actual_ref, actual_sin, nuevo_ref, nuevo_sin
+    )
+    if (nuevo_ref, nuevo_sin) != (actual_ref, actual_sin):
+        raise ErrorEdicion(referencia_service.MSG_USA_CAMBIAR)
 
 
 def _id(valor: object) -> int | None:
@@ -110,6 +135,21 @@ def _ejecutar(
     except ErrorEdicion as error:
         db.rollback()
         es_htmx = bool(request.headers.get("HX-Request"))
+        codigo = 200 if es_htmx else 400
+        if isinstance(error, ErrorPermisoCampo):
+            codigo = 403
+            cliente = auth_service.cliente_de(request)
+            auditoria_service.registrar(
+                db,
+                "ACCESO_DENEGADO",
+                usuario=ctx.usuario,
+                entidad="asignacion",
+                entidad_id=asignacion_id,
+                detalle=f"{request.method} {request.url.path}: {error.errores[0]}"[:500],
+                ip=cliente.ip,
+                user_agent=cliente.user_agent,
+            )
+            db.commit()
         return mostrar_panel(
             request,
             ctx,
@@ -118,7 +158,7 @@ def _ejecutar(
             pestana,
             errores=error.errores,
             valores=valores,
-            status_code=200 if es_htmx else 400,
+            status_code=codigo,
         )
     if request.headers.get("HX-Request"):
         return mostrar_panel(request, ctx, db, destino, pestana, mensaje="Cambios guardados.")
@@ -130,16 +170,15 @@ def _ejecutar(
 
 @router.post("/{asignacion_id}/clasificacion")
 async def clasificar(asignacion_id: int, request: Request, ctx: Clasificador, db: Db) -> Response:
-    """Guarda LoB, Prima, referencia adicional, sin comprobante, póliza y asegurado."""
-    _asignacion(db, asignacion_id)
+    """Guarda LoB, Prima, póliza y asegurado. La referencia se cambia con Cambiar (R1)."""
+    asignacion = _asignacion(db, asignacion_id)
     form = await request.form()
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         datos = DatosClasificacion(
             lob_id=_id(form.get("lob_id")),
             es_prima=_texto(form, "es_prima") or None,
-            referencia_adicional_id=_id(form.get("referencia_adicional_id")),
-            sin_comprobante=_si(form, "sin_comprobante"),
             policy_number=_texto(form, "policy_number"),
             insured=_texto(form, "insured"),
         )
@@ -159,6 +198,7 @@ async def por_confirmar(asignacion_id: int, request: Request, ctx: Marcador, db:
     form = await request.form()
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         registro_service.cambiar_por_confirmar(
             db,
             asignacion.movimiento_id,
@@ -216,6 +256,7 @@ def _valores_separacion(form: FormData) -> dict[str, Any]:
         "partes": filas,
         "aceptar_identicas": _si(form, "aceptar_identicas"),
         "mover_a": _texto(form, "mover_comentarios_a_asignacion_id"),
+        "motivo": _texto(form, "motivo"),
     }
 
 
@@ -235,6 +276,9 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
             aceptar_identicas=_si(form, "aceptar_identicas"),
             mover_comentarios_a_asignacion_id=_id(form.get("mover_comentarios_a_asignacion_id")),
             cliente=auth_service.cliente_de(request),
+            puede_referencia=ctx.puede(referencia_service.PERMISO),
+            password=_texto(form, "mi_password"),
+            texto_motivo=_texto(form, "motivo"),
         )
         conservada = next((p for p in partes if p.id == asignacion_id), partes[0])
         return conservada.id
@@ -250,10 +294,11 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
 @router.post("/{asignacion_id}/comentarios")
 async def comentar(asignacion_id: int, request: Request, ctx: Comentador, db: Db) -> Response:
     """Crea un comentario. Responsable y fecha los asigna el servidor (C7)."""
-    _asignacion(db, asignacion_id)
+    asignacion = _asignacion(db, asignacion_id)
     form = await request.form()
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         datos = DatosComentario(
             status_id=_id(form.get("status_id")),
             stopper_id=_id(form.get("stopper_id")),
@@ -278,10 +323,11 @@ async def anular_comentario(
     asignacion_id: int, comentario_id: int, request: Request, ctx: Anulador, db: Db
 ) -> Response:
     """Anula un comentario con motivo (C11). No existe ruta para editarlo ni borrarlo."""
-    _asignacion(db, asignacion_id)
+    asignacion = _asignacion(db, asignacion_id)
     form = await request.form()
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         comentarios_service.anular(
             db,
             comentario_id,
@@ -303,8 +349,10 @@ async def editar_banco(asignacion_id: int, request: Request, ctx: EditorBanco, d
     asignacion = _asignacion(db, asignacion_id)
     form = await request.form()
     campos = {c: _texto(form, c) for c in DatosBanco.__dataclass_fields__}
+    visibles = {c: v for c, v in campos.items() if c != "mi_password"}
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         registro_service.editar_banco(
             db,
             asignacion.movimiento_id,
@@ -313,7 +361,7 @@ async def editar_banco(asignacion_id: int, request: Request, ctx: EditorBanco, d
             auth_service.cliente_de(request),
         )
 
-    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion, {"banco": campos})
+    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion, {"banco": visibles})
 
 
 @router.post("/{asignacion_id}/eliminar")
@@ -323,7 +371,8 @@ async def eliminar(asignacion_id: int, request: Request, ctx: Eliminador, db: Db
     form = await request.form()
 
     def accion() -> None:
-        _identidad(ctx, form)
+        _campos_protegidos(ctx, form, asignacion)
+        _identidad(request, ctx, db, form)
         registro_service.eliminar(
             db,
             asignacion.movimiento_id,
@@ -342,7 +391,8 @@ async def restaurar(asignacion_id: int, request: Request, ctx: Eliminador, db: D
     form = await request.form()
 
     def accion() -> None:
-        _identidad(ctx, form)
+        _campos_protegidos(ctx, form, asignacion)
+        _identidad(request, ctx, db, form)
         registro_service.restaurar(
             db, asignacion.movimiento_id, ctx.usuario, auth_service.cliente_de(request)
         )
@@ -360,6 +410,7 @@ async def confirmar(asignacion_id: int, request: Request, ctx: Confirmador, db: 
     form = await request.form()
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         confirmacion_service.confirmar(
             db,
             asignacion.movimiento_id,
@@ -379,6 +430,7 @@ async def reabrir(asignacion_id: int, request: Request, ctx: Reabridor, db: Db) 
     form = await request.form()
 
     def accion() -> None:
+        _campos_protegidos(ctx, form, asignacion)
         confirmacion_service.reabrir(
             db,
             asignacion.movimiento_id,
@@ -388,3 +440,36 @@ async def reabrir(asignacion_id: int, request: Request, ctx: Reabridor, db: Db) 
         )
 
     return _ejecutar(request, ctx, db, asignacion_id, "confirmacion", accion)
+
+
+# --- Additional Reference y sin comprobante (Cambio 1, sección 7.5) -----------------------
+
+
+@router.post("/{asignacion_id}/referencia")
+async def cambiar_referencia(
+    asignacion_id: int, request: Request, ctx: EditorReferencia, db: Db
+) -> Response:
+    """Asigna, cambia o quita la referencia, o marca o desmarca sin comprobante (R1 a R7)."""
+    _asignacion(db, asignacion_id)
+    form = await request.form()
+
+    def accion() -> None:
+        referencia_service.cambiar_referencia(
+            db,
+            asignacion_id,
+            _id(form.get("referencia_adicional_id")),
+            _si(form, "sin_comprobante"),
+            _texto(form, "mi_password"),
+            _texto(form, "motivo"),
+            ctx.usuario,
+            auth_service.cliente_de(request),
+        )
+
+    valores = {
+        "referencia": {
+            "referencia_adicional_id": _texto(form, "referencia_adicional_id"),
+            "sin_comprobante": _si(form, "sin_comprobante"),
+            "motivo": _texto(form, "motivo"),
+        }
+    }
+    return _ejecutar(request, ctx, db, asignacion_id, "detalle", accion, valores)

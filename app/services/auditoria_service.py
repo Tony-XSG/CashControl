@@ -9,7 +9,7 @@ from app.models.auditoria import Auditoria
 from app.models.usuarios import Usuario
 
 # Campos que nunca se guardan en antes ni despues.
-CAMPOS_PROHIBIDOS = frozenset({"password", "password_hash", "token", "csrf_token"})
+CAMPOS_PROHIBIDOS = frozenset({"password", "password_hash", "token", "csrf_token", "mi_password"})
 
 # Texto de cada acción de B13 para el tablero y el historial.
 ETIQUETAS_ACCION: dict[str, str] = {
@@ -40,6 +40,12 @@ ETIQUETAS_ACCION: dict[str, str] = {
     "REABRIR_CONFIRMACION": "Reabrió la confirmación",
     "EXPORTAR": "Exportó a Excel",
     "ACCESO_DENEGADO": "Acceso denegado",
+    "REAUTH_FAIL": "Contraseña incorrecta al confirmar una acción",
+    "REFADIC_ASIGNADA": "Asignó Additional Reference",
+    "REFADIC_CAMBIADA": "Cambió Additional Reference",
+    "REFADIC_QUITADA": "Quitó Additional Reference",
+    "SIN_COMPROBANTE_MARCADO": "Marcó sin comprobante",
+    "SIN_COMPROBANTE_QUITADO": "Quitó sin comprobante",
 }
 
 

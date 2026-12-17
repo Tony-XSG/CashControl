@@ -62,7 +62,8 @@ def _redirigir(request: Request, destino: str) -> Response:
 def _pagina_error(request: Request, codigo: int, detalle: str | None = None) -> Response:
     """Página de error genérica, sin detalles internos."""
     datos = {"codigo": codigo, "titulo": TITULOS_ERROR.get(codigo, "Error"), "detalle": detalle}
-    return render(request, "errores/error.html", datos, status_code=codigo)
+    plantilla = "errores/_error.html" if request.headers.get("HX-Request") else "errores/error.html"
+    return render(request, plantilla, datos, status_code=codigo)
 
 
 def registrar_manejadores(aplicacion: FastAPI) -> None:

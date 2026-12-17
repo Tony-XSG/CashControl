@@ -262,12 +262,14 @@ class Confirmacion:
     palabra: str = ""
 
 
-def _validar_reemplazo(usuario: Usuario, datos: Confirmacion) -> None:
+def _validar_reemplazo(
+    db: Session, usuario: Usuario, datos: Confirmacion, cliente: Cliente
+) -> None:
     errores = []
     if datos.palabra.strip() != PALABRA_REEMPLAZAR:
         errores.append(f"Escribe la palabra {PALABRA_REEMPLAZAR} para reemplazar el histórico.")
     try:
-        auth_service.confirmar_identidad(usuario, datos.password)
+        auth_service.exigir_reautenticacion(db, usuario, datos.password, cliente)
     except ErrorValidacion as error:
         errores.extend(error.errores)
     if errores:
@@ -285,7 +287,7 @@ def confirmar(
         db.commit()
         raise ErrorCarga("La vista previa caducó (30 minutos). Sube el archivo otra vez.")
     if carga.modo == "reemplazar":
-        _validar_reemplazo(usuario, datos)
+        _validar_reemplazo(db, usuario, datos, cliente)
     ruta = Path(carga.ruta_temporal or "")
     if not ruta.exists():
         _cerrar(carga, "fallida")

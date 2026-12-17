@@ -89,3 +89,8 @@ tr.inactivo td { color: #667085; }
 .acciones-catalogo details { display: inline-block; vertical-align: top; }
 .auditoria td { white-space: nowrap; }
 .auditoria td.cambio-json { white-space: pre-wrap; max-width: 28rem; overflow-wrap: anywhere; font-size: 0.85em; }
+
+/* Cambio 1: campo de solo lectura (Additional Reference). */
+.candado {
+  font-size: 0.9em;
+}

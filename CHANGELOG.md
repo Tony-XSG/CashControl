@@ -14,6 +14,16 @@ Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 - Catálogos: Additional Reference pasa a solo lectura y se retira Generar mes.
 - Pruebas: P35 (sintética y con la guía anonimizada), formato de referencias, migración de datos y su reversión en SQLite y PostgreSQL.
 
+### CR-2: Additional Reference y sin comprobante solo para el administrador
+- `auth_service.exigir_reautenticacion`: un único servicio para toda acción que pide la contraseña propia (usuarios, reemplazo del histórico, eliminar, restaurar y las nuevas). Cada error cuenta para el bloqueo de 15 minutos, se audita como REAUTH_FAIL sin la contraseña y, al bloquear, cierra las sesiones del usuario.
+- R1 y R2: en todas las rutas del panel, quien no tiene `referencia_adicional.editar` recibe 403 con «Solo el administrador de bancos puede modificar Additional Reference.» si envía un valor distinto del actual; el mismo valor se ignora. El 403 también se audita como ACCESO_DENEGADO y, con HTMX, se muestra en el panel.
+- La clasificación ya no tiene Additional Reference ni Sin comprobante. Nueva ruta `POST /registros/{id}/referencia` (ventana **Cambiar Additional Reference**): asignar pide contraseña; cambiar, quitar o desmarcar pide además motivo. Solo acepta cierres abiertos con el código de la LoB del registro. Auditoría REFADIC_ASIGNADA, REFADIC_CAMBIADA, REFADIC_QUITADA, SIN_COMPROBANTE_MARCADO y SIN_COMPROBANTE_QUITADO con antes, después y motivo.
+- R3: candado 🔒 de solo lectura para analista y lectura en Detalle y Separación.
+- R4: la separación de un movimiento con referencia o sin comprobante es solo del administrador, con motivo, contraseña y cierres abiertos; las partes nuevas heredan la referencia y cada parte debe tener el código de su cierre.
+- R5: cambiar el monto con referencia pide contraseña y cierre abierto; eliminar y restaurar exigen el cierre abierto.
+- Se guardan quién y cuándo identificó la LoB (`lob_asignado_*`) y asignó la referencia (`ref_asignada_*`).
+- Pruebas: `tests/integration/test_referencia_permisos.py` con P26, P27, P32 y P33.
+
 ## [0.9.0] - 2026-12-15 — Fase 8: catálogos, auditoría, endurecimiento y Docker
 
 ### Agregado

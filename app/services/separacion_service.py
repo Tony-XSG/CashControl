@@ -10,11 +10,12 @@ from app.models.catalogos import CatLob, CatReferenciaAdicional
 from app.models.comentarios import Comentario
 from app.models.movimientos import VALORES_PRIMA, Asignacion, Movimiento
 from app.models.usuarios import Usuario
-from app.services import auditoria_service
+from app.services import auditoria_service, referencia_service
 from app.services.auth_service import Cliente
 from app.services.normalizacion import formatear_monto, leer_monto_captura, texto_decimal
 from app.services.validacion import (
     ErrorEdicion,
+    motivo,
     no_eliminado,
     nombre_catalogo,
     texto_opcional,
@@ -159,6 +160,70 @@ def _validar(
     return validas
 
 
+def _previo(actuales: dict[int, Asignacion], parte: ParteEntrada) -> tuple[int | None, bool]:
+    """Referencia y sin comprobante que la parte tiene hoy (una parte nueva no tiene)."""
+    actual = actuales.get(parte.id) if parte.id is not None else None
+    if actual is None:
+        return None, False
+    return actual.referencia_adicional_id, bool(actual.sin_comprobante)
+
+
+def _proteger(
+    db: Session,
+    usuario: Usuario,
+    partes: list[ParteEntrada],
+    lista_actual: list[Asignacion],
+    actuales: dict[int, Asignacion],
+    puede_referencia: bool,
+    password: str,
+    texto_motivo: str | None,
+    cliente: Cliente | None,
+) -> str | None:
+    """R1 y R4 (C8). Devuelve el motivo cuando la separación toca campos protegidos.
+
+    Si alguna parte tiene referencia o sin comprobante, la separación completa es solo del
+    administrador, con contraseña, motivo y todos sus cierres abiertos. Si solo se asignan
+    valores nuevos, basta la contraseña. Cada parte con referencia debe tener una LoB con el
+    código de ese cierre.
+    """
+    protegida = any(referencia_service.tiene_referencia(a) for a in lista_actual)
+    cambia = any(
+        (p.referencia_adicional_id, bool(p.sin_comprobante)) != _previo(actuales, p) for p in partes
+    )
+    if not puede_referencia:
+        if protegida:
+            raise referencia_service.ErrorPermisoCampo(referencia_service.MSG_SEPARAR_SOLO_ADMIN)
+        if cambia:
+            raise referencia_service.ErrorPermisoCampo(referencia_service.MSG_SOLO_ADMIN)
+        return None
+    if not protegida and not cambia:
+        return None
+    referencia_service.reautenticar(db, usuario, password, cliente)
+    errores: list[str] = []
+    razon: str | None = None
+    if protegida or (texto_motivo or "").strip():
+        try:
+            razon = motivo(texto_motivo)
+        except ErrorEdicion as error:
+            errores.extend(error.errores)
+    try:
+        referencia_service.exigir_cierres_abiertos(db, lista_actual)
+    except ErrorEdicion as error:
+        errores.extend(error.errores)
+    for numero, p in enumerate(partes, start=1):
+        if p.referencia_adicional_id is None or p.sin_comprobante:
+            continue  # sin referencia, o con ambos campos (lo reporta S8)
+        if p.referencia_adicional_id != _previo(actuales, p)[0]:
+            problemas = referencia_service.validar_destino(db, p.referencia_adicional_id, p.lob_id)
+        else:
+            problema = referencia_service.validar_codigo(db, p.referencia_adicional_id, p.lob_id)
+            problemas = [problema] if problema else []
+        errores.extend(f"{texto} (parte {numero})" for texto in problemas)
+    if errores:
+        raise ErrorEdicion(list(dict.fromkeys(errores)))
+    return razon
+
+
 def guardar_separacion(
     db: Session,
     movimiento_id: int,
@@ -168,8 +233,14 @@ def guardar_separacion(
     aceptar_identicas: bool = False,
     mover_comentarios_a_asignacion_id: int | None = None,
     cliente: Cliente | None = None,
+    puede_referencia: bool = False,
+    password: str = "",
+    texto_motivo: str | None = None,
 ) -> list[Asignacion]:
-    """Guarda la separación de forma atómica (no hace commit). Devuelve las partes en orden."""
+    """Guarda la separación de forma atómica (no hace commit). Devuelve las partes en orden.
+
+    puede_referencia indica si el usuario tiene referencia_adicional.editar (R1 y R4).
+    """
     movimiento = db.get(Movimiento, movimiento_id)
     if movimiento is None:
         raise ErrorEdicion("El movimiento no existe")
@@ -178,6 +249,17 @@ def guardar_separacion(
         raise ErrorEdicion(MSG_S9)
     lista_actual = _partes_actuales(db, movimiento_id)
     actuales = {a.id: a for a in lista_actual}
+    razon = _proteger(
+        db,
+        usuario,
+        partes,
+        lista_actual,
+        actuales,
+        puede_referencia,
+        password,
+        texto_motivo,
+        cliente,
+    )
     validas = _validar(db, movimiento, partes, actuales, aceptar_identicas)
     antes = foto_partes(db, lista_actual)
 
@@ -214,8 +296,12 @@ def guardar_separacion(
         e = v.entrada
         asignacion = actuales[e.id] if e.id is not None else Asignacion(movimiento_id=movimiento.id)
         asignacion.orden = orden
-        asignacion.lob_id = e.lob_id
+        if e.id is None or asignacion.lob_id != e.lob_id:
+            asignacion.lob_id = e.lob_id
+            referencia_service.marcar_lob_asignada(asignacion, usuario)
         asignacion.es_prima = e.es_prima
+        if asignacion.referencia_adicional_id != e.referencia_adicional_id:
+            referencia_service.marcar_ref_asignada(asignacion, usuario)
         asignacion.referencia_adicional_id = e.referencia_adicional_id
         asignacion.sin_comprobante = e.sin_comprobante
         asignacion.policy_number = v.policy_number
@@ -233,6 +319,8 @@ def guardar_separacion(
         detalle += (
             f"; {movidos} comentarios movidos a la asignación {mover_comentarios_a_asignacion_id}"
         )
+    if razon:
+        detalle += f". Motivo: {razon}"
     auditoria_service.registrar(
         db,
         "ASIG_SEPARAR",

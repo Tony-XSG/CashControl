@@ -129,19 +129,33 @@ Todo se hace desde el panel del registro. El servidor valida cada regla; la pant
 Cada cambio queda en la pestaña **Historial** (la ven todos los roles) con antes y después.
 
 - **Detalle**:
-  - **Clasificar** (analista y administrador): LoB, Prima, Additional Reference, Sin comprobante,
-    Policy Number e Insured. No se pueden elegir a la vez referencia adicional y sin comprobante.
+  - **Clasificar** (analista y administrador): LoB, Prima, Policy Number e Insured. Si el
+    registro ya tiene Additional Reference, la LoB nueva debe tener el mismo código de cierre.
+  - **Additional Reference y Sin comprobante** (Cambio 1): el analista y lectura los ven como
+    texto con candado 🔒. Solo el administrador los cambia con **Cambiar Additional Reference**:
+    elige un cierre abierto cuyo código coincida con el de la LoB del registro, o **(ninguna:
+    quitar)**, o marca Sin comprobante (no ambos). Siempre pide tu contraseña; cambiar, quitar o
+    desmarcar pide además un motivo de 10 a 300 caracteres. Un cierre cerrado no se toca.
+    Cualquier otro intento de cambiar estos campos responde 403 con «Solo el administrador de
+    bancos puede modificar Additional Reference.».
+  - **Contraseña para confirmar**: cada acción que la pide cuenta los errores. Al quinto error el
+    usuario queda bloqueado 15 minutos y se cierran sus sesiones (como en el inicio de sesión).
   - **Marcar / Quitar Por confirmar** mientras el monto no esté confirmado.
   - **Editar datos del banco** (solo administrador): exige un motivo de 10 a 300 caracteres. El
-    monto solo cambia si el movimiento tiene una sola parte y no está confirmado. La clave con la
+    monto solo cambia si el movimiento tiene una sola parte y no está confirmado; si tiene
+    Additional Reference o sin comprobante, pide además tu contraseña y el cierre abierto. La clave con la
     que las cargas reconocen la fila no cambia, así que el archivo del banco no la duplica.
   - **Eliminar / Restaurar** (solo administrador): eliminar pide motivo y es lógico; el
-    movimiento solo se ve con el filtro Mostrar eliminados y las cargas diarias lo omiten.
+    movimiento solo se ve con el filtro Mostrar eliminados y las cargas diarias lo omiten. Si
+    tiene Additional Reference, su cierre debe estar abierto (también para restaurar).
 - **Separación**: muestra en vivo el monto original, la suma actual y la diferencia. **Guardar
   separación** se habilita cuando la diferencia es cero. Cada parte tiene **Asignar el resto a
   esta parte**; **Quitar separación** deja una sola parte por el monto completo. Con 2 o más
   partes, cada una exige LoB e Insured. Si quitas una parte con comentarios, elige a qué parte
-  moverlos. Un monto confirmado no se puede separar.
+  moverlos. Un monto confirmado no se puede separar. Si alguna parte tiene Additional Reference
+  o sin comprobante, solo el administrador separa, con motivo, contraseña y los cierres
+  abiertos; las partes nuevas heredan la referencia y cada parte debe tener una LoB con el
+  código de ese cierre.
 - **Comentarios**: formulario arriba y lista abajo con autor, fecha y hora. Si el status no es
   Conciliado, la siguiente acción, el owner y la fecha objetivo (de hoy a un año) son
   obligatorios; con Stopped también el stopper y la dependencia. Los comentarios no se editan

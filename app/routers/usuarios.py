@@ -98,7 +98,7 @@ async def crear(request: Request, ctx: Admin, db: Db) -> Response:
     if datos is not None:
         cliente = auth_service.cliente_de(request)
         try:
-            auth_service.confirmar_identidad(ctx.usuario, datos.mi_password)
+            auth_service.exigir_reautenticacion(db, ctx.usuario, datos.mi_password, cliente)
             temporal = usuarios_service.generar_password_temporal()
             nuevo = usuarios_service.crear_usuario(
                 db,
@@ -161,13 +161,15 @@ async def editar(usuario_id: int, request: Request, ctx: Admin, db: Db) -> Respo
     return RedirectResponse(f"/usuarios/{usuario_id}?guardado=1", status_code=303)
 
 
-async def _confirmado(request: Request, ctx: Contexto) -> list[str]:
+async def _confirmado(request: Request, ctx: Contexto, db: Session) -> list[str]:
     """Valida que el administrador escribió su contraseña. Devuelve errores."""
     datos, errores = validar_formulario(FormConfirmar, dict(await request.form()))
     if datos is None:
         return ["Escribe tu contraseña para confirmar."]
     try:
-        auth_service.confirmar_identidad(ctx.usuario, datos.mi_password)
+        auth_service.exigir_reautenticacion(
+            db, ctx.usuario, datos.mi_password, auth_service.cliente_de(request)
+        )
     except ErrorValidacion as error:
         return error.errores
     return []
@@ -177,7 +179,7 @@ async def _confirmado(request: Request, ctx: Contexto) -> list[str]:
 async def cambiar_estado(usuario_id: int, request: Request, ctx: Admin, db: Db) -> Response:
     """Activa o desactiva (pide la contraseña del administrador)."""
     usuario = _usuario(db, usuario_id)
-    errores = await _confirmado(request, ctx)
+    errores = await _confirmado(request, ctx, db)
     if not errores:
         cliente = auth_service.cliente_de(request)
         try:
@@ -196,7 +198,7 @@ async def cambiar_estado(usuario_id: int, request: Request, ctx: Admin, db: Db) 
 async def restablecer(usuario_id: int, request: Request, ctx: Admin, db: Db) -> Response:
     """Restablece la contraseña (temporal y cambio forzoso)."""
     usuario = _usuario(db, usuario_id)
-    errores = await _confirmado(request, ctx)
+    errores = await _confirmado(request, ctx, db)
     if errores:
         return _pantalla_editar(request, db, usuario, generales=errores, status_code=400)
     cliente = auth_service.cliente_de(request)

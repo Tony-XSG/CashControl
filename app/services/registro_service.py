@@ -12,7 +12,7 @@ from app import reloj
 from app.models.catalogos import CatLob, CatReferenciaAdicional
 from app.models.movimientos import VALORES_PRIMA, Asignacion, Movimiento
 from app.models.usuarios import Usuario
-from app.services import auditoria_service
+from app.services import auditoria_service, referencia_service
 from app.services.auth_service import Cliente
 from app.services.normalizacion import leer_monto_captura, texto_decimal
 from app.services.validacion import (
@@ -27,7 +27,6 @@ from app.services.validacion import (
 
 MSG_SIN_CAMBIOS = "No hay cambios que guardar."
 MSG_MONTO = "Reabre la confirmación y reajusta la separación primero."
-MSG_S8 = "Elige referencia adicional o sin comprobante, no ambos"
 
 
 def _auditar(
@@ -62,12 +61,14 @@ def _auditar(
 
 @dataclass
 class DatosClasificacion:
-    """Campos de clasificación de una asignación."""
+    """Campos de clasificación de una asignación.
+
+    Additional Reference y sin comprobante ya no se clasifican aquí: solo el administrador
+    los cambia con cambiar_referencia (Cambio 1, R1).
+    """
 
     lob_id: int | None = None
     es_prima: str | None = None
-    referencia_adicional_id: int | None = None
-    sin_comprobante: bool = False
     policy_number: str | None = None
     insured: str | None = None
 
@@ -92,7 +93,7 @@ def editar_clasificacion(
     usuario: Usuario,
     cliente: Cliente | None = None,
 ) -> Asignacion:
-    """LoB, Prima, referencia adicional, sin comprobante, póliza y asegurado (ASIG_EDITAR)."""
+    """LoB, Prima, póliza y asegurado (ASIG_EDITAR)."""
     asignacion = db.get(Asignacion, asignacion_id)
     if asignacion is None:
         raise ErrorEdicion("El registro no existe")
@@ -102,20 +103,14 @@ def editar_clasificacion(
         e
         for e in (
             valor_catalogo(db, CatLob, datos.lob_id, asignacion.lob_id, "LoB"),
-            valor_catalogo(
-                db,
-                CatReferenciaAdicional,
-                datos.referencia_adicional_id,
-                asignacion.referencia_adicional_id,
-                "Referencia adicional",
-            ),
+            referencia_service.validar_codigo(db, asignacion.referencia_adicional_id, datos.lob_id)
+            if datos.lob_id != asignacion.lob_id
+            else None,
         )
         if e
     ]
     if datos.es_prima not in (None, *VALORES_PRIMA):
         errores.append("Prima inválida.")
-    if datos.sin_comprobante and datos.referencia_adicional_id is not None:
-        errores.append(MSG_S8)
     try:
         policy = texto_opcional(datos.policy_number, 100, "Policy Number")
         insured = texto_opcional(datos.insured, 300, "Insured")
@@ -128,10 +123,10 @@ def editar_clasificacion(
     if errores:
         raise ErrorEdicion(errores)
     antes = _foto_asignacion(db, asignacion)
-    asignacion.lob_id = datos.lob_id
+    if datos.lob_id != asignacion.lob_id:
+        asignacion.lob_id = datos.lob_id
+        referencia_service.marcar_lob_asignada(asignacion, usuario)
     asignacion.es_prima = datos.es_prima
-    asignacion.referencia_adicional_id = datos.referencia_adicional_id
-    asignacion.sin_comprobante = datos.sin_comprobante
     asignacion.policy_number = policy
     asignacion.insured = insured
     viejo, nuevo = diferencias(antes, _foto_asignacion(db, asignacion))
@@ -223,6 +218,7 @@ class DatosBanco:
     tipo_banco: str | None = None
     texto_banco: str | None = None
     motivo: str = ""
+    mi_password: str = ""
 
 
 def _foto_banco(m: Movimiento) -> dict[str, Any]:
@@ -273,7 +269,11 @@ def editar_banco(
     usuario: Usuario,
     cliente: Cliente | None = None,
 ) -> Movimiento:
-    """Edita los campos del banco con motivo (MOV_EDITAR). hash_clave nunca se recalcula."""
+    """Edita los campos del banco con motivo (MOV_EDITAR). hash_clave nunca se recalcula.
+
+    R5: cambiar el monto de un movimiento con referencia o sin comprobante exige además la
+    contraseña y que su cierre esté abierto.
+    """
     movimiento = db.get(Movimiento, movimiento_id)
     if movimiento is None:
         raise ErrorEdicion("El movimiento no existe")
@@ -290,6 +290,9 @@ def editar_banco(
     if centavos != movimiento.monto_original_centavos:
         if len(partes) != 1 or movimiento.monto_confirmado:
             raise ErrorEdicion(MSG_MONTO)
+        if referencia_service.tiene_referencia(partes[0]):
+            referencia_service.reautenticar(db, usuario, datos.mi_password, cliente)
+            referencia_service.exigir_cierres_abiertos(db, partes)
         partes[0].monto_centavos = centavos
         partes[0].actualizado_por_id = usuario.id
         movimiento.monto_original_centavos = centavos
@@ -332,6 +335,7 @@ def eliminar(
     if movimiento.eliminado:
         raise ErrorEdicion("El movimiento ya está eliminado")
     razon = motivo(texto_motivo)
+    referencia_service.exigir_cierres_abiertos(db, movimiento.asignaciones)
     movimiento.eliminado = True
     movimiento.eliminado_en = reloj.ahora()
     movimiento.eliminado_por_id = usuario.id
@@ -365,6 +369,7 @@ def restaurar(
         raise ErrorEdicion("El movimiento no existe")
     if not movimiento.eliminado:
         raise ErrorEdicion("El movimiento no está eliminado")
+    referencia_service.exigir_cierres_abiertos(db, movimiento.asignaciones)
     antes = {"eliminado": True, "motivo_eliminacion": movimiento.motivo_eliminacion}
     movimiento.eliminado = False
     movimiento.eliminado_en = None
