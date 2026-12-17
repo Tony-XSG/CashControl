@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models.auditoria import Auditoria
@@ -40,6 +40,7 @@ OwnerA = aliased(CatOwner, name="owner_a")
 NextA = aliased(CatNextAction, name="next_a")
 AutorA = aliased(Usuario, name="autor_a")
 AudA = aliased(Auditoria, name="aud_a")
+RefPorA = aliased(Usuario, name="ref_por_a")
 
 # Columnas de la consulta de registros (ver _fila).
 _COLUMNAS: list[Any] = [
@@ -56,7 +57,10 @@ _COLUMNAS: list[Any] = [
     AutorA.username,
     AudA.ocurrido_en,
     AudA.username,
+    RefPorA.username,
 ]
+
+ESTADOS_CIERRE = ("abierto", "cerrado")
 
 
 @dataclass
@@ -80,6 +84,13 @@ class Filtros:
     por_confirmar: bool | None = None
     requiere_revision: bool | None = None
     mostrar_eliminados: bool = False
+    # Cambio 1, sección 7.4: filtros del cierre de bancos.
+    referencia_ids: list[int] = field(default_factory=list)
+    periodo_cierre: str | None = None
+    linea_cierre: str | None = None
+    estado_cierre: str | None = None
+    sin_cierre: bool = False
+    extraordinario: bool | None = None
     orden: str = "post_date"
     descendente: bool = True
     pagina: int = 1
@@ -99,6 +110,7 @@ class Fila:
     ultimo: dict[str, Any] | None
     modificado_en: datetime | None
     modificado_por: str | None
+    ref_asignada_por: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +172,7 @@ def _base(columnas: list[Any]) -> tuple[Select[Any], Any]:
         .outerjoin(NextA, NextA.id == UC.next_action_id)
         .outerjoin(AutorA, AutorA.id == UC.responsable_id)
         .outerjoin(AudA, AudA.id == auditoria)
+        .outerjoin(RefPorA, RefPorA.id == A.ref_asignada_por_id)
     )
     return consulta, num
 
@@ -216,6 +229,18 @@ def _condiciones(f: Filtros, p: Parametros) -> list[Any]:
     ):
         if valor is not None:
             c.append(columna.is_(valor))
+    if f.referencia_ids:
+        c.append(A.referencia_adicional_id.in_(f.referencia_ids))
+    if f.periodo_cierre:
+        c.append(RefA.periodo == f.periodo_cierre)
+    if f.linea_cierre:
+        c.append(RefA.lob_codigo == f.linea_cierre)
+    if f.estado_cierre in ESTADOS_CIERRE:
+        c.append(RefA.estado == f.estado_cierre)
+    if f.sin_cierre:
+        c.append(and_(A.referencia_adicional_id.is_(None), A.sin_comprobante.is_(False)))
+    if f.extraordinario is not None:
+        c.append(RefA.es_extraordinario.is_(f.extraordinario))
     return c
 
 
@@ -246,6 +271,8 @@ def _ordenes(p: Parametros, num: Any) -> dict[str, Any]:
         "referencia_adicional": RefA.valor,
         "policy_number": A.policy_number,
         "por_confirmar": M.por_confirmar,
+        "ref_asignada_por": RefPorA.username,
+        "ref_asignada_en": A.ref_asignada_en,
     }
 
 
@@ -274,6 +301,8 @@ CLAVES_ORDEN = frozenset(
         "referencia_adicional",
         "policy_number",
         "por_confirmar",
+        "ref_asignada_por",
+        "ref_asignada_en",
     }
 )
 
@@ -307,7 +336,7 @@ def consultar(db: Session, f: Filtros, p: Parametros) -> Pagina:
 def _fila(r: Any, p: Parametros) -> Fila:
     """Convierte un renglón de la consulta en Fila con sus calculados."""
     (asig, mov, lob, ref, uc, status, stopper, dependency, owner, siguiente, autor) = r[:11]
-    modificado_en, modificado_por, num = r[11], r[12], r[13]
+    modificado_en, modificado_por, ref_por, num = r[11], r[12], r[13], r[14]
     calc = calculos.calcular(
         p,
         referencia_adicional_id=asig.referencia_adicional_id,
@@ -339,6 +368,7 @@ def _fila(r: Any, p: Parametros) -> Fila:
         ultimo=ultimo,
         modificado_en=modificado_en,
         modificado_por=modificado_por,
+        ref_asignada_por=ref_por,
     )
 
 
@@ -381,6 +411,35 @@ def historial(db: Session, movimiento: Movimiento) -> list[Auditoria]:
         .order_by(Auditoria.ocurrido_en.desc(), Auditoria.id.desc())
     )
     return list(db.scalars(consulta))
+
+
+@dataclass(frozen=True)
+class TotalesRegistros:
+    """Barra de totales de Registros (7.4): sobre todo el resultado, no la página."""
+
+    cantidad: int
+    neta: int
+    positivos: int
+    negativos: int
+
+
+def totales(db: Session, f: Filtros, p: Parametros) -> TotalesRegistros:
+    """N, suma neta, positivos y negativos con una agregación SQL sobre todo lo filtrado."""
+    consulta, _ = _base([A.id, A.monto_centavos.label("monto")])
+    condiciones = _condiciones(f, p)
+    if condiciones:
+        consulta = consulta.where(and_(*condiciones))
+    sub = consulta.subquery()
+    monto = sub.c.monto
+    fila = db.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(monto), 0),
+            func.coalesce(func.sum(case((monto > 0, monto), else_=0)), 0),
+            func.coalesce(func.sum(case((monto < 0, monto), else_=0)), 0),
+        ).select_from(sub)
+    ).one()
+    return TotalesRegistros(int(fila[0]), int(fila[1]), int(fila[2]), int(fila[3]))
 
 
 def contar(db: Session, f: Filtros, p: Parametros) -> int:

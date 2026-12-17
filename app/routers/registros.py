@@ -29,10 +29,12 @@ from app.services import (
     auditoria_service,
     auth_service,
     calculos,
+    cierres_service,
     comentarios_service,
     confirmacion_service,
     movimientos_service,
     referencia_service,
+    referencias,
     registro_service,
 )
 from app.services.movimientos_service import CLAVES_ORDEN, TAMANOS_PAGINA, Filtros
@@ -82,6 +84,8 @@ COLUMNAS: tuple[Columna, ...] = (
     Columna("tipo", "Type", False),
     Columna("texto", "Text", False),
     Columna("por_confirmar", "Por Confirmar", False, "por_confirmar"),
+    Columna("ref_asignada_por", "Referencia asignada por", False, "ref_asignada_por"),
+    Columna("ref_asignada_en", "Fecha de asignación", False, "ref_asignada_en"),
     Columna("correo", "Correo Monto de Confirmación", False),
     Columna("com_status", "Comentarios_ Status", False),
     Columna("com_stopper", "Comentarios_ Stopper", False),
@@ -123,12 +127,28 @@ def _opcion(valor: str | None, opciones: tuple[str, ...] | frozenset[str]) -> st
     return valor if valor in opciones else None
 
 
+def _periodo(valor: str | None) -> str | None:
+    """Periodo AAAA-MM (de un input type=month)."""
+    texto = (valor or "").strip()
+    try:
+        referencias.validar_periodo(texto)
+    except referencias.ErrorReferencia:
+        return None
+    return texto
+
+
+def _codigo(valor: str | None) -> str | None:
+    texto = (valor or "").strip()[:30]
+    return texto if texto and not tiene_caracteres_control(texto) else None
+
+
 def leer_filtros(q: QueryParams, puede_ver_eliminados: bool) -> Filtros:
     """Convierte la URL en filtros. Los valores inválidos se ignoran."""
     texto = (q.get("q") or "").strip()[:200]
     if tiene_caracteres_control(texto):
         texto = ""
     lobs = [n for n in (_entero(v, 1) for v in q.getlist("lob")) if n is not None]
+    refs = [n for n in (_entero(v, 1) for v in q.getlist("ref")) if n is not None]
     return Filtros(
         texto=texto or None,
         desde=_fecha(q.get("desde")),
@@ -147,6 +167,12 @@ def leer_filtros(q: QueryParams, puede_ver_eliminados: bool) -> Filtros:
         por_confirmar=_si_no(q.get("por_confirmar")),
         requiere_revision=_si_no(q.get("requiere_revision")),
         mostrar_eliminados=puede_ver_eliminados and q.get("eliminados") == "1",
+        referencia_ids=refs[:200],
+        periodo_cierre=_periodo(q.get("periodo_cierre")),
+        linea_cierre=_codigo(q.get("linea_cierre")),
+        estado_cierre=_opcion(q.get("estado_cierre"), movimientos_service.ESTADOS_CIERRE),
+        sin_cierre=q.get("sin_cierre") == "1",
+        extraordinario=_si_no(q.get("extraordinario")),
         orden=_opcion(q.get("orden"), CLAVES_ORDEN) or "post_date",
         descendente=q.get("dir") != "asc",
         pagina=_entero(q.get("pagina"), 1) or 1,
@@ -194,6 +220,9 @@ def _pantalla_lista(
     pagina = movimientos_service.consultar(db, filtros, p)
     datos = {
         "pagina": pagina,
+        "totales": movimientos_service.totales(db, filtros, p),
+        "referencias_cierre": _catalogo(db, CatReferenciaAdicional),
+        "codigos_cierre": cierres_service.codigos(db),
         "f": filtros,
         "q": q,
         "columnas": columnas_elegidas(q),

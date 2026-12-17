@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Cierre de bancos{% endblock %}
+{% block contenido %}
+{% set c = resultado.cierre %}
+<h1>{% if agregado %}Montos agregados{% else %}Cierre creado{% endif %}</h1>
+<p class="aviso-ok" role="status">Se asignaron <strong>{{ resultado.totales.cantidad }}</strong> registros por <strong>{{ resultado.totales.neta | monto }}</strong> a <strong>{{ c.valor }}</strong>.</p>
+<ul>
+  <li><a href="/registros?ref={{ c.id }}">Ver los registros del cierre</a></li>
+  <li><a href="/cierres/{{ c.id }}">Ir al cierre para cerrar este bordero</a></li>
+  <li><a href="/cierres/asignar?codigo={{ c.lob_codigo | urlencode }}&amp;periodo={{ c.periodo }}">Asignar otro lote de {{ c.lob_codigo }}</a></li>
+  <li><a href="/cierres">Volver a Cierre de bancos</a></li>
+</ul>
+{% endblock %}

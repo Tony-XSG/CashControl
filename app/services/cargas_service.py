@@ -11,8 +11,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import reloj
@@ -24,8 +23,8 @@ from app.importers.limpieza import clave_catalogo
 from app.models.cargas import Carga, CargaRechazo
 from app.models.comentarios import Comentario
 from app.models.movimientos import Asignacion, Movimiento
-from app.models.usuarios import Bloqueo, Usuario
-from app.services import auditoria_service, auth_service, referencias
+from app.models.usuarios import Usuario
+from app.services import auditoria_service, auth_service, bloqueos, referencias
 from app.services.auth_service import Cliente
 from app.services.normalizacion import texto_decimal
 from app.services.usuarios_service import ErrorValidacion
@@ -59,38 +58,17 @@ class Resultado:
 
 def tomar_bloqueo(db: Session, usuario_id: int) -> None:
     """Toma el bloqueo de cargas en una transacción propia. Si otro lo tiene, ErrorCarga."""
-    ahora = reloj.ahora()
-    with Session(bind=db.get_bind()) as propia:
-        propia.add(
-            Bloqueo(
-                nombre=NOMBRE_BLOQUEO, usuario_id=usuario_id, expira_en=ahora + DURACION_BLOQUEO
-            )
-        )
-        try:
-            propia.commit()
-            return
-        except IntegrityError:
-            propia.rollback()
-        # Existe: solo se reemplaza si ya caducó.
-        tomado = propia.execute(
-            update(Bloqueo)
-            .where(Bloqueo.nombre == NOMBRE_BLOQUEO, Bloqueo.expira_en < ahora)
-            .values(usuario_id=usuario_id, expira_en=ahora + DURACION_BLOQUEO)
-        )
-        propia.commit()
-        if tomado.rowcount != 1:  # type: ignore[attr-defined]
-            raise ErrorCarga("Hay otra carga en curso. Espera a que termine e inténtalo de nuevo.")
+    try:
+        bloqueos.tomar(db, NOMBRE_BLOQUEO, usuario_id, DURACION_BLOQUEO)
+    except bloqueos.BloqueoOcupado as error:
+        raise ErrorCarga(
+            "Hay otra carga en curso. Espera a que termine e inténtalo de nuevo."
+        ) from error
 
 
 def liberar_bloqueo(db: Session, usuario_id: int) -> None:
     """Libera el bloqueo de cargas si es de este usuario."""
-    with Session(bind=db.get_bind()) as propia:
-        propia.execute(
-            delete(Bloqueo).where(
-                Bloqueo.nombre == NOMBRE_BLOQUEO, Bloqueo.usuario_id == usuario_id
-            )
-        )
-        propia.commit()
+    bloqueos.liberar(db, NOMBRE_BLOQUEO, usuario_id)
 
 
 # --- Vista previa ----------------------------------------------------------------------

@@ -24,6 +24,16 @@ Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 - Se guardan quién y cuándo identificó la LoB (`lob_asignado_*`) y asignó la referencia (`ref_asignada_*`).
 - Pruebas: `tests/integration/test_referencia_permisos.py` con P26, P27, P32 y P33.
 
+### CR-3 y CR-4: Cierre de bancos (entregados juntos)
+- `app/services/cierres_service.py`: proponer el número B, crear el cierre y asignar en lote, agregar a un cierre abierto, quitar, cerrar y reabrir, con V1 a V13, bloqueo `cierre:<código>`, revalidación dentro de la transacción y comparación con lo revisado (V10). UPDATE por listas de id en lotes de 500.
+- Auditoría CIERRE_CREAR, CIERRE_ASIGNAR, CIERRE_QUITAR, CIERRE_CERRAR, CIERRE_REABRIR y EXPORTAR_CIERRE: una fila resumen y una por movimiento, visibles en cada Historial.
+- `app/services/bloqueos.py`: bloqueos con nombre (las cargas lo usan también).
+- Pantallas `/cierres` (resumen, pendientes y exportación), `/cierres/asignar` (asistente de tres pasos con contador en vivo, `app/static/js/cierre_asistente.js`) y `/cierres/{id}` (detalle con quitar, cerrar y reabrir). Enlace Cierre de bancos en la barra.
+- Registros: filtros de Additional Reference (varias, con búsqueda), periodo, línea y estado del cierre, extraordinario y Sin cierre; barra de totales sobre todo lo filtrado; columnas Referencia asignada por y Fecha de asignación.
+- Catálogos: el código de cierre de cada LoB se edita en LoB.
+- `app/exporters/excel_cierre.py`: hojas Resumen y Registros.
+- Pruebas: `test_cierres_servicio.py` (P28, P29, P30, P34, P36), `test_cierres_web.py` (P31, P39, asistente, detalle, permisos y Catálogos) y `tests/rendimiento/test_p37.py`.
+
 ## [0.9.0] - 2026-12-15 — Fase 8: catálogos, auditoría, endurecimiento y Docker
 
 ### Agregado

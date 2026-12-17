@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block titulo %}Cierre de bancos{% endblock %}
+{% block contenido %}
+<h1>Cierre de bancos</h1>
+<form method="get" action="/cierres" class="filtros" role="search">
+  <div class="grid-filtros">
+    <label>Periodo
+      <input type="month" name="periodo" max="{{ periodo_maximo }}" value="{{ '' if todos_los_periodos else f.periodo }}">
+    </label>
+    <label>Línea
+      <select name="linea">
+        <option value="">Todas</option>
+        {% for c in codigos %}<option{% if f.codigo == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Additional Reference <input type="search" name="ref" maxlength="60" value="{{ f.referencia or '' }}" placeholder="CPE B89"></label>
+    <label>Estado
+      <select name="estado">
+        <option value="">Todos</option>
+        {% for e in ("abierto", "cerrado") %}<option{% if f.estado == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Extraordinario
+      <select name="extraordinario">
+        <option value="">Todos</option>
+        <option value="si"{% if f.extraordinario is true %} selected{% endif %}>Sí</option>
+        <option value="no"{% if f.extraordinario is false %} selected{% endif %}>No</option>
+      </select>
+    </label>
+  </div>
+  <div class="acciones">
+    <button type="submit">Aplicar</button>
+    <a href="/cierres?periodo=todos" role="button" class="secondary outline">Todos los periodos</a>
+    <a href="/cierres" role="button" class="secondary outline">Limpiar filtros</a>
+    {% if puede_exportar %}<a href="{{ url_exportar }}" role="button" class="secondary outline" download>Exportar el cierre filtrado</a>{% endif %}
+  </div>
+</form>
+
+<dl class="barra-totales" aria-label="Totales de lo filtrado">
+  <dt>Cierres</dt><dd class="numero">{{ filas | length }}</dd>
+  <dt>Registros</dt><dd class="numero">{{ "{:,}".format(total.cantidad) }}</dd>
+  <dt>Suma neta</dt><dd class="numero">{{ total.neta | monto }}</dd>
+  <dt>Positivos</dt><dd class="numero">{{ total.positivos | monto }}</dd>
+  <dt>Negativos</dt><dd class="numero">{{ total.negativos | monto }}</dd>
+</dl>
+
+<h2>Por Additional Reference</h2>
+<div class="tabla">
+<table class="striped">
+  <thead><tr><th>Referencia</th><th>Línea</th><th>B</th><th>Periodo</th><th>Extraordinario</th><th>Estado</th><th>Registros</th><th>Suma</th><th>Creado por</th><th>Fecha de cierre</th></tr></thead>
+  <tbody>
+  {% for fila in filas %}{% set c = fila.cierre %}
+  <tr>
+    <td><a href="/cierres/{{ c.id }}">{{ c.valor }}</a></td>
+    <td>{{ c.lob_codigo or "" }}</td>
+    <td class="numero">{{ c.numero_b if c.numero_b is not none else "" }}</td>
+    <td>{{ texto_periodo(c.periodo) }}</td>
+    <td>{{ "Sí" if c.es_extraordinario else "No" }}{% if c.sufijo_extraordinario %} ({{ c.sufijo_extraordinario }}){% endif %}</td>
+    <td>{% if c.estado == "cerrado" %}<span aria-label="Cerrado">🔒</span> {% endif %}{{ c.estado }}{% if c.origen == "historico" %} <small>(histórico)</small>{% endif %}</td>
+    <td class="numero">{{ fila.totales.cantidad }}</td>
+    <td class="numero">{{ fila.totales.neta | monto }}</td>
+    <td>{{ fila.creado_por or "" }}</td>
+    <td>{{ c.cerrado_en | hora_local }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="10">No hay cierres con estos filtros.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if lineas %}
+<h2>Por línea de negocio</h2>
+<div class="tabla">
+<table class="striped">
+  <thead><tr><th>Línea</th><th>Cierres</th><th>Registros</th><th>Suma</th></tr></thead>
+  <tbody>
+  {% for l in lineas %}
+  <tr><td>{{ l.codigo }}</td><td class="numero">{{ l.cierres }}</td><td class="numero">{{ l.totales.cantidad }}</td><td class="numero">{{ l.totales.neta | monto }}</td></tr>
+  {% endfor %}
+  <tr class="total"><th scope="row">Total del mes</th><td class="numero">{{ filas | length }}</td><td class="numero">{{ total.cantidad }}</td><td class="numero">{{ total.neta | monto }}</td></tr>
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+<h2>Pendientes de cierre por línea</h2>
+<p class="nota">Montos con LoB y sin Additional Reference ni sin comprobante. «En {{ texto_periodo(periodo_pendientes) }}» cuenta los identificados en ese mes.</p>
+<div class="tabla">
+<table class="striped">
+  <thead><tr><th>Línea</th><th>Pendientes</th><th>Suma</th><th>Identificados en {{ texto_periodo(periodo_pendientes) }}</th><th>Antigüedad del más viejo (días)</th>{% if es_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p in pendientes %}
+  <tr>
+    <td>{{ p.codigo }}</td>
+    <td class="numero">{{ p.totales.cantidad }}</td>
+    <td class="numero">{{ p.totales.neta | monto }}</td>
+    <td class="numero">{{ p.en_periodo }}</td>
+    <td class="numero">{{ p.antiguedad if p.antiguedad is not none else "" }}</td>
+    {% if es_admin %}<td><a href="/cierres/asignar?codigo={{ p.codigo | urlencode }}&amp;periodo={{ periodo_pendientes }}" role="button" class="secondary">Asignar</a></td>{% endif %}
+  </tr>
+  {% else %}
+  <tr><td colspan="{{ 6 if es_admin else 5 }}">No hay montos pendientes de cierre.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

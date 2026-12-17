@@ -24,6 +24,7 @@
       <label>Valor <input name="valor" required maxlength="150" value="{{ v.valor or '' }}"></label>
       <label>Descripción <input name="descripcion" maxlength="500" value="{{ v.descripcion or '' }}"></label>
       {% if con_periodo %}<label>Periodo (AAAA-MM) <input name="periodo" pattern="\d{4}-(0[1-9]|1[0-2])" maxlength="7" placeholder="2026-09" value="{{ v.periodo or '' }}"></label>{% endif %}
+      {% if con_codigo %}<label>Código de cierre <input name="codigo_cierre" maxlength="30" placeholder="CPE" value="{{ v.codigo_cierre or '' }}"></label>{% endif %}
     </div>
     <button type="submit">Agregar</button>
   </form>
@@ -31,7 +32,7 @@
 {% endif %}
 <div class="tabla">
 <table>
-  <thead><tr><th>Orden</th><th>Valor</th><th>Descripción</th>{% if con_periodo %}<th>Periodo</th>{% endif %}<th>Activo</th><th>Registros que lo usan</th>{% if not solo_lectura %}<th>Acciones</th>{% endif %}</tr></thead>
+  <thead><tr><th>Orden</th><th>Valor</th><th>Descripción</th>{% if con_periodo %}<th>Periodo</th>{% endif %}{% if con_codigo %}<th>Código de cierre</th>{% endif %}<th>Activo</th><th>Registros que lo usan</th>{% if not solo_lectura %}<th>Acciones</th>{% endif %}</tr></thead>
   <tbody>
   {% for item in valores %}{% set c = item.valor %}
   <tr{% if not c.activo %} class="inactivo"{% endif %}>
@@ -39,6 +40,7 @@
     <td>{{ c.valor }}</td>
     <td>{{ c.descripcion or "" }}</td>
     {% if con_periodo %}<td>{{ c.periodo or "" }}</td>{% endif %}
+    {% if con_codigo %}<td>{{ c.codigo_cierre or "" }}</td>{% endif %}
     <td>{{ "Sí" if c.activo else "No" }}</td>
     <td class="numero">{{ item.usos }}</td>
     {% if not solo_lectura %}<td class="acciones-catalogo">
@@ -53,13 +55,14 @@
         <button type="submit" class="secondary outline">{{ "Desactivar" if c.activo else "Activar" }}</button>
       </form>
       <details>
-        <summary>Renombrar</summary>
+        <summary>{{ 'Editar' if con_codigo else 'Renombrar' }}</summary>
         <form method="post" action="/catalogos/{{ tabla }}/{{ c.id }}">
           <input type="hidden" name="csrf_token" value="{{ csrf }}">
           <p class="nota">Este valor lo usan {{ item.usos }} registros; el cambio se verá en todos.</p>
           <label>Valor <input name="valor" required maxlength="150" value="{{ c.valor }}"></label>
           <label>Descripción <input name="descripcion" maxlength="500" value="{{ c.descripcion or '' }}"></label>
           {% if con_periodo %}<label>Periodo (AAAA-MM) <input name="periodo" maxlength="7" value="{{ c.periodo or '' }}"></label>{% endif %}
+          {% if con_codigo %}<label>Código de cierre (prefijo de sus Additional Reference; varias LoB pueden compartirlo) <input name="codigo_cierre" maxlength="30" value="{{ c.codigo_cierre or '' }}"></label>{% endif %}
           <button type="submit">Guardar</button>
         </form>
       </details>

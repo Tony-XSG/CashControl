@@ -1,0 +1,5 @@
+<p class="referencia-propuesta" aria-live="polite">
+  {% if referencia %}Referencia propuesta: <strong>{{ referencia }}</strong>{% if propuesto %} <small>(consecutivo propuesto: B{{ propuesto }})</small>{% endif %}
+  {% if d.numero_b and propuesto and d.numero_b != propuesto %}<br><span class="aviso-error">B{{ d.numero_b }} no es el consecutivo propuesto (B{{ propuesto }}): marca «Confirmo que el número no es el consecutivo».</span>{% endif %}
+  {% else %}<span class="aviso-error">{{ mensaje_referencia }}</span>{% endif %}
+</p>

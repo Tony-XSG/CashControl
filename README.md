@@ -239,8 +239,44 @@ que ya lo usan lo conservan. Al renombrar se muestra cuántos registros lo usan.
 duplicados (sin distinguir mayúsculas).
 
 En LoB, cada línea tiene su **código de cierre** (por ejemplo CPE, LCF EVT o PAT-CONS), que es
-el prefijo de sus Additional Reference; varias LoB pueden compartirlo. Additional Reference es de
-solo lectura en Catálogos: sus valores nacen en Cierre de bancos o en la carga histórica.
+el prefijo de sus Additional Reference; varias LoB pueden compartirlo. Se edita con **Editar**
+(mayúsculas, hasta 30 caracteres, sin una palabra «B» seguida de número). Additional Reference es
+de solo lectura en Catálogos: sus valores nacen en Cierre de bancos o en la carga histórica.
+
+## Cierre de bancos
+
+Menú **Cierre de bancos** (todos los roles lo ven; solo el administrador de bancos ve los
+botones). Un cierre es una Additional Reference con la forma `CÓDIGO B<n> MM-AA [SUFIJO]`, por
+ejemplo `CPE B89 12-26` o `CPE B90 12-26 EXT - 1`. La genera el sistema.
+
+- **Resumen**: filtros de periodo (por defecto el mes actual), línea, referencia, estado y
+  extraordinario; barra con cierres, registros, suma neta, positivos y negativos; tablas **Por
+  Additional Reference** y **Por línea de negocio** (con Total del mes) y **Pendientes de
+  cierre por línea** (pendientes, suma, identificados en el periodo y antigüedad del más viejo).
+  **Exportar el cierre filtrado** (permiso `registros.exportar`) baja un Excel con las hojas
+  Resumen y Registros (formato CC).
+- **Asignar** (botón en cada línea de Pendientes):
+  1. *Definir*: periodo (no posterior al mes actual), línea, número B (propuesto: el máximo de
+     esa línea más uno; otro número pide marcar «Confirmo que el número no es el consecutivo»),
+     extraordinario con sufijo (EXT, EXT - 1 u otro) y nota. La referencia se muestra en vivo.
+     Si ya hay un cierre abierto de esa línea y periodo, puedes **Agregar** a él.
+  2. *Candidatos*: los montos de la línea sin referencia ni sin comprobante, identificados en el
+     periodo (o todos los pendientes con la casilla). Filtros de Post Date, Account, texto y
+     monto, y excluir los que tienen advertencia. **Seleccionar todo lo filtrado** o **Quitar
+     selección**, y casillas por fila; el contador muestra seleccionados, suma neta, positivos y
+     negativos.
+  3. *Confirmar*: resumen con desglose por Account, casilla «Revisé la selección» y tu
+     contraseña. Si la selección cambió desde que la revisaste, no se guarda y pide actualizar.
+- **Detalle del cierre**: encabezado, totales y registros. Abierto: **Agregar montos**,
+  **Quitar seleccionados** (motivo y contraseña) y **Cerrar bordero** (contraseña; avisa si
+  quedan montos del periodo sin referencia). Cerrado: **Reabrir** (motivo y contraseña).
+- Un lote admite hasta `CIERRE_MAX_LOTE` registros (5000) y es todo o nada: si un registro no
+  cumple (otra línea, ya tiene referencia, eliminado), no se asigna ninguno y se muestran los
+  primeros 20 con su motivo. Dos operaciones de la misma línea no corren a la vez.
+- En **Registros**, el bloque «Cierre de bancos» filtra por Additional Reference (varias, con
+  búsqueda), periodo y línea de cierre, estado del cierre, extraordinario y Sin cierre; la barra
+  de totales suma todo lo filtrado (no solo la página). Columnas opcionales: Referencia asignada
+  por y Fecha de asignación.
 
 ## Auditoría
 

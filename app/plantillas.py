@@ -21,6 +21,7 @@ DIRECTORIO = Path(__file__).resolve().parent / "templates"
 ENLACES: tuple[tuple[str, str, str], ...] = (
     ("Tablero", "/", "registros.ver"),
     ("Registros", "/registros", "registros.ver"),
+    ("Cierre de bancos", "/cierres", "cierres.ver"),
     ("Cargas", "/cargas", "cargas.diaria"),
     ("Catálogos", "/catalogos", "catalogos.editar"),
     ("Usuarios", "/usuarios", "usuarios.administrar"),

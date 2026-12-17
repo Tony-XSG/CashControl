@@ -26,6 +26,7 @@ def _rutas() -> list[tuple[str, str, str | None]]:
             camino = re.sub(r"\{comentario_id\}", "1", camino)
             camino = re.sub(r"\{tabla\}", "cat_lob", camino)
             camino = re.sub(r"\{valor_id\}", "1", camino)
+            camino = re.sub(r"\{cierre_id\}", "1", camino)
             resultado.append((metodo, camino, permiso_de_ruta(ruta)))
     return resultado
 

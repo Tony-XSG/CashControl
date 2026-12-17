@@ -27,6 +27,8 @@
 {%- elif col.clave == "tipo" -%}{{ m.tipo_banco or "" }}
 {%- elif col.clave == "texto" -%}{{ (m.texto_banco or "") | truncate(80) }}
 {%- elif col.clave == "por_confirmar" -%}{{ "Sí" if m.por_confirmar else "No" }}
+{%- elif col.clave == "ref_asignada_por" -%}{{ fila.ref_asignada_por or "" }}
+{%- elif col.clave == "ref_asignada_en" -%}{{ a.ref_asignada_en | hora_local }}
 {%- elif col.clave == "correo" -%}{{ m.correo_confirmacion_asunto or "" }}
 {%- elif col.clave == "com_status" -%}{{ u.status if u else "" }}
 {%- elif col.clave == "com_stopper" -%}{{ (u.stopper or "") if u else "" }}

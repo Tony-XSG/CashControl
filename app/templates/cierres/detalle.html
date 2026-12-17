@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block titulo %}{{ cierre.valor }}{% endblock %}
+{% block contenido %}
+<p><a href="/cierres">← Cierre de bancos</a></p>
+<h1>{% if cierre.estado == "cerrado" %}<span aria-label="Cerrado">🔒</span> {% endif %}{{ cierre.valor }}</h1>
+{% if mensaje %}<p class="aviso-ok" role="status">{{ mensaje }}</p>{% endif %}
+{% if errores %}<div class="aviso-error" role="alert"><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<dl class="datos">
+  <dt>Estado</dt><dd>{{ cierre.estado }}{% if cierre.origen == "historico" %} (histórico){% endif %}</dd>
+  <dt>Periodo</dt><dd>{{ texto_periodo(cierre.periodo) }}</dd>
+  <dt>Línea</dt><dd>{{ cierre.lob_codigo or "" }}</dd>
+  <dt>Extraordinario</dt><dd>{{ "Sí" if cierre.es_extraordinario else "No" }}{% if cierre.sufijo_extraordinario %} ({{ cierre.sufijo_extraordinario }}){% endif %}</dd>
+  <dt>Creado</dt><dd>{{ creado_por.nombre_completo if creado_por else "" }} {{ cierre.creado_en | hora_local }}</dd>
+  <dt>Cerrado</dt><dd>{% if cierre.cerrado_en %}{{ cerrado_por.nombre_completo if cerrado_por else "" }} {{ cierre.cerrado_en | hora_local }}{% endif %}</dd>
+  {% if cierre.nota %}<dt>Nota</dt><dd>{{ cierre.nota }}</dd>{% endif %}
+</dl>
+<dl class="barra-totales" aria-label="Totales del cierre">
+  <dt>Registros</dt><dd class="numero">{{ totales.cantidad }}</dd>
+  <dt>Suma neta</dt><dd class="numero">{{ totales.neta | monto }}</dd>
+  <dt>Positivos</dt><dd class="numero">{{ totales.positivos | monto }}</dd>
+  <dt>Negativos</dt><dd class="numero">{{ totales.negativos | monto }}</dd>
+</dl>
+<p><a href="/registros?ref={{ cierre.id }}">Ver en Registros</a></p>
+
+{% if es_admin %}
+<div class="acciones">
+{% if cierre.estado == "abierto" %}
+  {% if cierre.origen == "cierre" %}<a href="/cierres/asignar?cierre_id={{ cierre.id }}" role="button" class="secondary">Agregar montos</a>{% endif %}
+  <details class="edicion">
+    <summary>Cerrar bordero</summary>
+    <form method="post" action="/cierres/{{ cierre.id }}/cerrar">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <p class="nota">Al cerrar ya no se pueden agregar, quitar ni cambiar montos hasta reabrirlo.</p>
+      <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+      <button type="submit">Cerrar bordero</button>
+    </form>
+  </details>
+{% else %}
+  <details class="edicion">
+    <summary>Reabrir</summary>
+    <form method="post" action="/cierres/{{ cierre.id }}/reabrir">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300"></textarea></label>
+      <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+      <button type="submit">Reabrir</button>
+    </form>
+  </details>
+{% endif %}
+</div>
+{% endif %}
+
+<form method="post" action="/cierres/{{ cierre.id }}/quitar" id="quitar">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="tabla">
+  <table class="striped">
+    <thead><tr>{% if es_admin and cierre.estado == "abierto" %}<th>Quitar</th>{% endif %}<th>ID</th><th>Post Date</th><th>Account</th><th>Reference</th><th>Insured</th><th>LoB</th><th>Amount</th><th>Asignada por</th><th>Fecha de asignación</th></tr></thead>
+    <tbody>
+    {% for a, m, lob, quien in registros %}
+    <tr>
+      {% if es_admin and cierre.estado == "abierto" %}<td><input type="checkbox" name="asignacion_id" value="{{ a.id }}" aria-label="Quitar registro {{ m.id }}"></td>{% endif %}
+      <td><a href="/registros/{{ a.id }}">{{ m.id }}</a></td>
+      <td>{{ m.post_date.isoformat() }}</td>
+      <td>{{ m.account if m.account is not none else "" }}</td>
+      <td>{{ m.reference or "" }}</td>
+      <td>{{ a.insured or "" }}</td>
+      <td>{{ lob or "" }}</td>
+      <td class="numero">{{ a.monto_centavos | monto }}</td>
+      <td>{{ quien or "" }}</td>
+      <td>{{ a.ref_asignada_en | hora_local }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="10">Este cierre no tiene registros.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if es_admin and cierre.estado == "abierto" and registros %}
+  <details class="edicion">
+    <summary>Quitar seleccionados</summary>
+    <p class="nota">Los registros vuelven a pendientes (sin referencia).</p>
+    <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300"></textarea></label>
+    <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+    <button type="submit" class="secondary">Quitar seleccionados</button>
+  </details>
+  {% endif %}
+</form>
+{% if paginas > 1 %}
+<nav class="paginacion" aria-label="Paginación"><ul>
+  {% if pagina > 1 %}<li><a href="/cierres/{{ cierre.id }}?pagina={{ pagina - 1 }}">Anterior</a></li>{% endif %}
+  <li>Página {{ pagina }} de {{ paginas }}</li>
+  {% if pagina < paginas %}<li><a href="/cierres/{{ cierre.id }}?pagina={{ pagina + 1 }}">Siguiente</a></li>{% endif %}
+</ul></nav>
+{% endif %}
+{% endblock %}

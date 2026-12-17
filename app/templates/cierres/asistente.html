@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block titulo %}Asignar Additional Reference{% endblock %}
+{% macro fila_valor(nombre) -%}{{ valores.get(nombre) or "" }}{%- endmacro %}
+{% block contenido %}
+<p><a href="/cierres">← Cierre de bancos</a></p>
+<h1>{% if cierre %}Agregar montos a {{ cierre.valor }}{% else %}Asignar Additional Reference{% endif %}</h1>
+{% if errores %}<div class="aviso-error" role="alert"><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="/cierres/asignar" class="asistente" id="asistente"
+  {% if f %}data-total-cantidad="{{ totales_filtro.cantidad }}" data-total-neta="{{ totales_filtro.neta }}" data-total-positivos="{{ totales_filtro.positivos }}" data-total-negativos="{{ totales_filtro.negativos }}" data-lista-montos="{% for k, v in montos_lista.items() %}{{ k }}:{{ v }}{% if not loop.last %},{% endif %}{% endfor %}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+  <section>
+    <h2>1. Definir</h2>
+    {% if cierre %}
+    <input type="hidden" name="cierre_id" value="{{ cierre.id }}">
+    <p>Cierre abierto <strong>{{ cierre.valor }}</strong> · línea {{ cierre.lob_codigo }} · periodo {{ cierre.periodo }}. <a href="/cierres/asignar?codigo={{ cierre.lob_codigo | urlencode }}&amp;periodo={{ cierre.periodo }}">Crear un cierre nuevo en su lugar</a></p>
+    <input type="hidden" name="codigo" value="{{ d.codigo }}">
+    <input type="hidden" name="periodo" value="{{ d.periodo }}">
+    <label>Nota (opcional) <input name="nota" maxlength="300" value="{{ d.nota or '' }}"></label>
+    {% else %}
+    <div class="grid-filtros" hx-get="/cierres/asignar/propuesta" hx-trigger="change, keyup delay:400ms" hx-target="#propuesta" hx-include="this">
+      <label>Periodo (mes en que se concilia) <input type="month" name="periodo" required max="{{ periodo_maximo }}" value="{{ d.periodo }}"></label>
+      <label>Línea (código de cierre)
+        <select name="codigo" required>
+          <option value="">Elige una línea</option>
+          {% for c in codigos %}<option{% if d.codigo == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Número B <input type="number" name="numero_b" min="1" inputmode="numeric" placeholder="{{ propuesto or '' }}" value="{{ d.numero_b or '' }}"></label>
+      <label><input type="checkbox" name="confirmo_no_consecutivo" value="1"{% if d.confirmo_no_consecutivo %} checked{% endif %}> Confirmo que el número no es el consecutivo</label>
+      <label><input type="checkbox" name="extraordinario" value="1"{% if d.extraordinario %} checked{% endif %}> Extraordinario</label>
+      <label>Sufijo extraordinario <input name="sufijo" maxlength="60" list="sufijos" placeholder="EXT" value="{{ d.sufijo or '' }}"></label>
+      <datalist id="sufijos"><option value="EXT"><option value="EXT - 1"><option value="EXT - 2"><option value="EXT - 3"></datalist>
+      <label>Nota (opcional) <input name="nota" maxlength="300" value="{{ d.nota or '' }}"></label>
+    </div>
+    <div id="propuesta">{% include "cierres/_propuesta.html" %}</div>
+    {% if abiertos %}
+    <p>Cierres abiertos de esta línea y periodo:
+      {% for a in abiertos %}<a href="/cierres/asignar?cierre_id={{ a.id }}">Agregar a {{ a.valor }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+    {% endif %}
+    <button type="submit" name="accion" value="filtrar" class="secondary">Cargar candidatos</button>
+  </section>
+
+  {% if f %}
+  <section>
+    <h2>2. Candidatos</h2>
+    <p>Identificados en el periodo: <strong>{{ conteos[0] }}</strong>; otros pendientes de la línea: <strong>{{ conteos[1] }}</strong>.</p>
+    <div class="grid-filtros">
+      <label><input type="checkbox" name="incluir_todos" value="1"{% if f.incluir_todos %} checked{% endif %}> Incluir todos los pendientes de la línea</label>
+      <label>Post Date desde <input type="date" name="desde" value="{{ f.desde.isoformat() if f.desde else '' }}"></label>
+      <label>Post Date hasta <input type="date" name="hasta" value="{{ f.hasta.isoformat() if f.hasta else '' }}"></label>
+      <label>Account <input type="number" name="account" min="0" max="9999" value="{{ f.account if f.account is not none else '' }}"></label>
+      <label>Texto <input type="search" name="texto" maxlength="200" value="{{ f.texto or '' }}" placeholder="Reference, insured, póliza o cuenta"></label>
+      <label>Monto mínimo <input name="monto_min" inputmode="decimal" value="{{ fila_valor('monto_min') }}"></label>
+      <label>Monto máximo <input name="monto_max" inputmode="decimal" value="{{ fila_valor('monto_max') }}"></label>
+      <label><input type="checkbox" name="sin_advertencias" value="1"{% if f.sin_advertencias %} checked{% endif %}> Excluir los que tienen advertencia (por confirmar, monto sin confirmar o requiere revisión)</label>
+    </div>
+    <div class="acciones">
+      <button type="submit" name="accion" value="filtrar" class="secondary">Filtrar</button>
+      <button type="submit" name="accion" value="todo" class="secondary outline">Seleccionar todo lo filtrado ({{ totales_filtro.cantidad }})</button>
+      <button type="submit" name="accion" value="ninguno" class="secondary outline">Quitar selección</button>
+    </div>
+    <input type="hidden" name="sel_modo" value="{{ seleccion.modo }}">
+    <input type="hidden" name="sel_lista" value="{{ seleccion.ids | join(',') }}">
+    {%- set cantidad_sel = (totales_filtro.cantidad - lista_totales.cantidad) if seleccion.modo == "todo" else lista_totales.cantidad -%}
+    {%- set neta_sel = (totales_filtro.neta - lista_totales.neta) if seleccion.modo == "todo" else lista_totales.neta -%}
+    {%- set pos_sel = (totales_filtro.positivos - lista_totales.positivos) if seleccion.modo == "todo" else lista_totales.positivos -%}
+    {%- set neg_sel = (totales_filtro.negativos - lista_totales.negativos) if seleccion.modo == "todo" else lista_totales.negativos -%}
+    <dl class="contador-fijo barra-totales" aria-live="polite">
+      <dt>Seleccionados</dt><dd class="numero"><span data-cifra="seleccionados">{{ cantidad_sel }}</span> de {{ totales_filtro.cantidad }}</dd>
+      <dt>Suma neta</dt><dd class="numero" data-cifra="neta">{{ neta_sel | monto }}</dd>
+      <dt>Positivos</dt><dd class="numero" data-cifra="positivos">{{ pos_sel | monto }}</dd>
+      <dt>Negativos</dt><dd class="numero" data-cifra="negativos">{{ neg_sel | monto }}</dd>
+    </dl>
+    <div class="tabla">
+    <table class="striped">
+      <thead><tr><th>Sel.</th><th>ID</th><th>Post Date</th><th>Account</th><th>Reference</th><th>Insured</th><th>Policy Number</th><th>LoB</th><th>Amount</th><th>Días</th><th>Confirmado</th><th>Por confirmar</th><th>Identificado el</th><th>Identificado por</th></tr></thead>
+      <tbody>
+      {% for c in candidatos %}{% set a = c.asignacion %}{% set m = c.movimiento %}
+      {%- set marcado = (a.id not in seleccion.ids) if seleccion.modo == "todo" else (a.id in seleccion.ids) -%}
+      <tr{% if c.advertencias %} class="con-advertencia"{% endif %}>
+        <td><input type="checkbox" class="sel-fila" value="{{ a.id }}" data-monto="{{ a.monto_centavos }}" aria-label="Seleccionar registro {{ m.id }}"{% if marcado %} checked{% endif %}></td>
+        <td><a href="/registros/{{ a.id }}" target="_blank" rel="noopener">{{ m.id }}</a>{% if c.advertencias %} <small class="aviso-error">⚠ {{ c.advertencias | join(", ") }}</small>{% endif %}</td>
+        <td>{{ m.post_date.isoformat() }}</td>
+        <td>{{ m.account if m.account is not none else "" }}</td>
+        <td>{{ m.reference or "" }}</td>
+        <td>{{ a.insured or "" }}</td>
+        <td>{{ a.policy_number or "" }}</td>
+        <td>{{ c.lob or "" }}</td>
+        <td class="numero">{{ a.monto_centavos | monto }}</td>
+        <td class="numero">{{ (hoy - m.post_date).days }}</td>
+        <td>{{ "Sí" if m.monto_confirmado else "No" }}</td>
+        <td>{{ "Sí" if m.por_confirmar else "No" }}</td>
+        <td>{{ a.lob_asignado_en | hora_local }}</td>
+        <td>{{ c.identificado_por or "" }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="14">No hay candidatos con estos filtros.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if paginas > 1 %}
+    <nav class="paginacion" aria-label="Paginación de candidatos"><ul>
+      {% if pagina > 1 %}<li><button type="submit" name="pagina" value="{{ pagina - 1 }}" class="secondary outline">Anterior</button></li>{% endif %}
+      <li>Página {{ pagina }} de {{ paginas }}</li>
+      {% if pagina < paginas %}<li><button type="submit" name="pagina" value="{{ pagina + 1 }}" class="secondary outline">Siguiente</button></li>{% endif %}
+    </ul></nav>
+    {% endif %}
+    <button type="submit" name="accion" value="revisar">Revisar la selección</button>
+  </section>
+  {% endif %}
+</form>
+
+{% if revisar %}
+<section id="confirmar">
+  <h2>3. Confirmar</h2>
+  <dl class="datos">
+    <dt>Referencia</dt><dd><strong>{{ referencia or mensaje_referencia }}</strong></dd>
+    <dt>Registros</dt><dd class="numero">{{ totales_revision.cantidad }}</dd>
+    <dt>Suma neta</dt><dd class="numero">{{ totales_revision.neta | monto }}</dd>
+    <dt>Positivos</dt><dd class="numero">{{ totales_revision.positivos | monto }}</dd>
+    <dt>Negativos</dt><dd class="numero">{{ totales_revision.negativos | monto }}</dd>
+  </dl>
+  <table>
+    <thead><tr><th>Account</th><th>Registros</th><th>Suma</th></tr></thead>
+    <tbody>{% for account, cantidad, suma in desglose %}<tr><td>{{ account if account is not none else "(sin Account)" }}</td><td class="numero">{{ cantidad }}</td><td class="numero">{{ suma | monto }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <form method="post" action="/cierres/asignar/confirmar">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% for nombre in ("cierre_id", "periodo", "codigo", "numero_b", "confirmo_no_consecutivo", "extraordinario", "sufijo", "nota", "incluir_todos", "desde", "hasta", "account", "texto", "monto_min", "monto_max", "sin_advertencias") %}
+    {% if valores.get(nombre) %}<input type="hidden" name="{{ nombre }}" value="{{ valores.get(nombre) }}">{% endif %}
+    {% endfor %}
+    <input type="hidden" name="sel_modo" value="{{ seleccion.modo }}">
+    <input type="hidden" name="sel_lista" value="{{ seleccion.ids | join(',') }}">
+    <input type="hidden" name="esperado_cantidad" value="{{ totales_revision.cantidad }}">
+    <input type="hidden" name="esperado_neta" value="{{ totales_revision.neta }}">
+    <label><input type="checkbox" name="revise" value="1" required> Revisé la selección</label>
+    <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+    <button type="submit">{% if cierre %}Agregar al cierre{% else %}Crear cierre y asignar{% endif %}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

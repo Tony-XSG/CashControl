@@ -44,6 +44,7 @@ def _pantalla(
         "catalogos": [(t, d[0]) for t, d in DEFINICION.items()],
         "valores": catalogos_service.listar(db, tabla),
         "con_periodo": tabla == REFERENCIAS,
+        "con_codigo": tabla == "cat_lob",
         "solo_lectura": tabla == REFERENCIAS,
         "mensaje": request.query_params.get("mensaje"),
         "generales": errores or [],
@@ -90,11 +91,12 @@ async def agregar(tabla: str, request: Request, ctx: Editor, db: Db) -> Response
             ctx.usuario,
             descripcion=_texto(form, "descripcion"),
             periodo=_texto(form, "periodo"),
+            codigo_cierre=_texto(form, "codigo_cierre"),
             cliente=auth_service.cliente_de(request),
         )
         return f"Se agregó «{fila.valor}»."
 
-    valores = {k: _texto(form, k) for k in ("valor", "descripcion", "periodo")}
+    valores = {k: _texto(form, k) for k in ("valor", "descripcion", "periodo", "codigo_cierre")}
     return _ejecutar(request, db, tabla, accion, valores)
 
 
@@ -113,6 +115,7 @@ async def renombrar(tabla: str, valor_id: int, request: Request, ctx: Editor, db
             ctx.usuario,
             descripcion=_texto(form, "descripcion"),
             periodo=_texto(form, "periodo"),
+            codigo_cierre=_texto(form, "codigo_cierre"),
             cliente=auth_service.cliente_de(request),
         )
         return f"Cambios guardados. Este valor lo usan {cantidad} registros."

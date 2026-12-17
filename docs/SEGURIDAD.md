@@ -25,6 +25,22 @@ levantar `docker/docker-compose.yml` el 2026-12-15 (ver «Verificación en Docke
 | 17 | Base en producción: usuario de aplicación sin DDL (migraciones con otro), TLS y respaldos cifrados | `docker/docker-compose.yml` (`migrar` usa el dueño, `app` usa `APP_DB_USER`), `docker/postgres/01_usuario_app.sh` (solo SELECT, INSERT, UPDATE y DELETE; sin CREATE en `public`), `scripts/respaldar.py` (Fernet, obligatorio en producción) | Docker: `cash_app` recibe «permission denied for schema public» al intentar `CREATE TABLE` y sí tiene INSERT; migración aplicada por `cash_migraciones`. TLS: dentro del compose la base no publica puertos y solo la alcanza la red interna; con una base externa el README exige `sslmode=verify-full`. Respaldos: `tests/integration/test_copiar_bd.py::test_respaldo_cifrado_y_descifrado`, `::test_respaldo_en_produccion_exige_clave`, `::test_respaldo_clave_invalida_no_copia`; en Docker el respaldo queda como `.db.cifrado` con permisos 600 |
 | 18 | Fuera de alcance: TOTP y SSO; autenticación aislada en `auth_service.py` | `app/services/auth_service.py` concentra la verificación de credenciales | `test_seguridad.py::test_auth_service_aislado` |
 
+## Acciones protegidas del Cambio 1 (Additional Reference y Cierre de bancos)
+
+Todas piden la contraseña propia con `auth_service.exigir_reautenticacion`: cada fallo cuenta para el bloqueo de 15 minutos, se audita como REAUTH_FAIL sin la contraseña y al quinto se cierran las sesiones del usuario.
+
+| Acción | Permiso | Contraseña | Motivo | Evidencia |
+|---|---|---|---|---|
+| Asignar Additional Reference o marcar sin comprobante (individual) | `referencia_adicional.editar` | Sí | No | `test_referencia_permisos.py::test_p27_primera_asignacion_sin_motivo_y_auditoria`, `::test_p27_sin_comprobante_marcar_y_desmarcar` |
+| Cambiar, quitar o desmarcar (individual) | `referencia_adicional.editar` | Sí | Sí | `::test_p27_cambiar_o_quitar_exige_motivo` |
+| Cualquier otra ruta que intente cambiar esos campos | Ninguno: 403 y ACCESO_DENEGADO | | | `::test_p26_analista_y_lectura_reciben_403_en_todas_las_rutas`, `::test_p26_con_htmx_el_403_muestra_el_mensaje_en_el_panel_y_se_audita` |
+| Separar, cambiar el monto o eliminar con referencia | `asignaciones.editar` o `registros.editar_banco` o `registros.eliminar`, más `referencia_adicional.editar` para separar | Sí | Sí, con el cierre abierto | `::test_p32_*`, `::test_p33_*` |
+| Crear un cierre y asignar en lote, o agregar a uno abierto | `cierres.administrar` y `referencia_adicional.editar` | Una vez por lote | No (nota opcional) | `test_cierres_servicio.py::test_v1_contrasena_incorrecta_no_crea_nada`, `test_cierres_web.py::test_asistente_v10_y_contrasena_incorrecta` |
+| Quitar montos de un cierre | Igual | Sí | Sí | `test_cierres_servicio.py::test_agregar_quitar_cerrar_y_reabrir` |
+| Cerrar el bordero | Igual | Sí | No | Igual |
+| Reabrir un cierre | Igual | Sí | Sí | Igual, y `test_cierres_web.py::test_detalle_quitar_cerrar_y_reabrir` |
+| Exportar el cierre | `registros.exportar` y `cierres.ver` | No | No | `test_cierres_web.py::test_p39_exportacion_igual_a_la_pantalla` (EXPORTAR_CIERRE, textos con protección de fórmulas) |
+
 ## Controles adicionales del despliegue
 
 - La imagen corre como el usuario `cash` (uid 10001, sin shell), sin caché de pip, en dos etapas.

@@ -46,6 +46,12 @@ ETIQUETAS_ACCION: dict[str, str] = {
     "REFADIC_QUITADA": "Quitó Additional Reference",
     "SIN_COMPROBANTE_MARCADO": "Marcó sin comprobante",
     "SIN_COMPROBANTE_QUITADO": "Quitó sin comprobante",
+    "CIERRE_CREAR": "Creó un cierre de bancos",
+    "CIERRE_ASIGNAR": "Asignó montos a un cierre",
+    "CIERRE_QUITAR": "Quitó montos de un cierre",
+    "CIERRE_CERRAR": "Cerró un cierre de bancos",
+    "CIERRE_REABRIR": "Reabrió un cierre de bancos",
+    "EXPORTAR_CIERRE": "Exportó un cierre de bancos",
 }
 
 
@@ -60,6 +66,10 @@ def _a_json(datos: dict[str, Any] | None) -> str | None:
         return None
     limpio = {k: v for k, v in datos.items() if k not in CAMPOS_PROHIBIDOS}
     return json.dumps(limpio, ensure_ascii=False, sort_keys=True, default=str)
+
+
+# Mismo formato JSON para filas armadas en lote (cierres_service).
+a_json = _a_json
 
 
 def registrar(

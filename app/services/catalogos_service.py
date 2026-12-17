@@ -13,13 +13,14 @@ from sqlalchemy.orm import Session
 from app.models.catalogos import (
     CATALOGOS,
     CatalogoBase,
+    CatLob,
     CatReferenciaAdicional,
 )
 from app.models.comentarios import Comentario
 from app.models.movimientos import Asignacion
 from app.models.usuarios import Usuario
 from app.security.entradas import limpiar_texto
-from app.services import auditoria_service
+from app.services import auditoria_service, referencias
 from app.services.auth_service import Cliente
 from app.services.validacion import ErrorEdicion
 
@@ -104,6 +105,14 @@ def _limpiar_periodo(tabla: str, periodo: str | None) -> str | None:
     return texto
 
 
+def _limpiar_codigo(codigo: str | None) -> str | None:
+    """Código de cierre de una LoB (Cambio 1, 7.6): mayúsculas, hasta 30 caracteres."""
+    try:
+        return referencias.normalizar_codigo(codigo)
+    except referencias.ErrorReferencia as error:
+        raise ErrorEdicion(str(error)) from error
+
+
 def _existe(
     db: Session, modelo: type[CatalogoBase], valor: str, excepto: int | None = None
 ) -> bool:
@@ -118,6 +127,8 @@ def _foto(fila: CatalogoBase) -> dict[str, Any]:
     foto = {"valor": fila.valor, "descripcion": fila.descripcion, "activo": fila.activo}
     if isinstance(fila, CatReferenciaAdicional):
         foto["periodo"] = fila.periodo
+    if isinstance(fila, CatLob):
+        foto["codigo_cierre"] = fila.codigo_cierre
     return foto
 
 
@@ -154,6 +165,7 @@ def crear(
     *,
     descripcion: str | None = None,
     periodo: str | None = None,
+    codigo_cierre: str | None = None,
     cliente: Cliente | None = None,
 ) -> CatalogoBase:
     """Agrega un valor activo al final del catálogo (CATALOGO_CREAR)."""
@@ -166,6 +178,8 @@ def crear(
     fila = modelo(valor=texto, descripcion=_limpiar_descripcion(descripcion), orden=ultimo + 1)
     if tabla == REFERENCIAS:
         fila.periodo = _limpiar_periodo(tabla, periodo)  # type: ignore[attr-defined]
+    if isinstance(fila, CatLob):
+        fila.codigo_cierre = _limpiar_codigo(codigo_cierre)
     db.add(fila)
     db.flush()
     _auditar(db, "CATALOGO_CREAR", tabla, fila, usuario, None, _foto(fila), cliente)
@@ -200,6 +214,7 @@ def editar(
     *,
     descripcion: str | None = None,
     periodo: str | None = None,
+    codigo_cierre: str | None = None,
     cliente: Cliente | None = None,
 ) -> int:
     """Renombra o cambia descripción y periodo (CATALOGO_EDITAR). Devuelve los usos."""
@@ -213,6 +228,8 @@ def editar(
     fila.descripcion = _limpiar_descripcion(descripcion)
     if isinstance(fila, CatReferenciaAdicional):
         fila.periodo = _limpiar_periodo(tabla, periodo)
+    if isinstance(fila, CatLob):
+        fila.codigo_cierre = _limpiar_codigo(codigo_cierre)
     despues = _foto(fila)
     cambios = [k for k in despues if antes.get(k) != despues[k]]
     if not cambios:

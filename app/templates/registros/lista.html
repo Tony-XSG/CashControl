@@ -61,6 +61,38 @@
     </label>
     {% endfor %}
   </div>
+  <details class="filtros-cierre"{% if f.referencia_ids or f.periodo_cierre or f.linea_cierre or f.estado_cierre or f.sin_cierre or f.extraordinario is not none %} open{% endif %}>
+    <summary>Cierre de bancos</summary>
+    <div class="grid-filtros">
+      <label>Additional Reference
+        <input type="search" class="buscar-opciones" data-lista="filtro-ref" placeholder="Buscar referencia" aria-label="Buscar referencia">
+        <select name="ref" id="filtro-ref" multiple size="5">
+          {% for r in referencias_cierre %}<option value="{{ r.id }}"{% if r.id in f.referencia_ids %} selected{% endif %}>{{ r.valor }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Periodo de cierre<input type="month" name="periodo_cierre" value="{{ f.periodo_cierre or '' }}"></label>
+      <label>Línea de cierre
+        <select name="linea_cierre">
+          <option value="">Todas</option>
+          {% for c in codigos_cierre %}<option{% if f.linea_cierre == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Estado del cierre
+        <select name="estado_cierre">
+          <option value="">Todos</option>
+          {% for e in ("abierto", "cerrado") %}<option{% if f.estado_cierre == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Extraordinario
+        <select name="extraordinario">
+          <option value="">Todos</option>
+          <option value="si"{% if f.extraordinario is true %} selected{% endif %}>Sí</option>
+          <option value="no"{% if f.extraordinario is false %} selected{% endif %}>No</option>
+        </select>
+      </label>
+    </div>
+    <label><input type="checkbox" name="sin_cierre" value="1"{% if f.sin_cierre %} checked{% endif %}> Sin cierre (pendientes)</label>
+  </details>
   <fieldset class="casillas">
     <label><input type="checkbox" name="sin_comentario" value="1"{% if f.sin_comentario %} checked{% endif %}> Sin comentario</label>
     <label><input type="checkbox" name="seguimiento_vencido" value="1"{% if f.seguimiento_vencido %} checked{% endif %}> Seguimiento vencido</label>
@@ -82,6 +114,12 @@
 </form>
 
 {% if aviso %}<p class="aviso-error" role="alert">{{ aviso }}</p>{% endif %}
+<dl class="barra-totales" aria-label="Totales de lo filtrado">
+  <dt>Registros</dt><dd class="numero">{{ "{:,}".format(totales.cantidad) }}</dd>
+  <dt>Suma neta</dt><dd class="numero">{{ totales.neta | monto }}</dd>
+  <dt>Positivos</dt><dd class="numero">{{ totales.positivos | monto }}</dd>
+  <dt>Negativos</dt><dd class="numero">{{ totales.negativos | monto }}</dd>
+</dl>
 <div class="acciones">
   <p class="resumen">{{ pagina.total }} registro(s). Página {{ pagina.pagina }} de {{ pagina.paginas }}.</p>
   {% if puede_exportar %}<a href="{{ url_exportar }}" role="button" class="secondary outline" download>Exportar a Excel</a>{% endif %}
