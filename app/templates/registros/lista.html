@@ -1,128 +1,152 @@
 {% extends "base.html" %}
 {% block titulo %}Registros{% endblock %}
+{% block clase_main %}container-fluid pagina-registros{% endblock %}
+{% macro si_no(nombre, titulo, valor) -%}
+<label>{{ titulo }}
+  <select name="{{ nombre }}">
+    <option value="">Todos</option>
+    <option value="si"{% if valor is true %} selected{% endif %}>Sí</option>
+    <option value="no"{% if valor is false %} selected{% endif %}>No</option>
+  </select>
+</label>
+{%- endmacro %}
 {% block contenido %}
+{%- set n_mas = [f.texto, f.account is not none, f.prima, f.estado, f.confirmado is not none, f.por_confirmar is not none, f.requiere_revision is not none, f.mostrar_eliminados] | select | list | length -%}
+{%- set n_comentarios = [f.status_id, f.owner_id, f.sin_comentario, f.seguimiento_vencido] | select | list | length -%}
+{%- set n_cierre = [f.referencia_ids, f.periodo_cierre, f.linea_cierre, f.estado_cierre, f.sin_cierre, f.extraordinario is not none] | select | list | length -%}
 <h1>Registros</h1>
-<form method="get" action="/registros" class="filtros" role="search">
-  <div class="grid-filtros">
-    <label>Buscar
-      <input type="search" name="q" value="{{ f.texto or '' }}" maxlength="200" placeholder="Reference, insured, cuenta, descripción, póliza o correo">
+<form method="get" action="/registros" class="filtros-registros" role="search">
+  <div class="filtros-principales">
+    <label>Amount
+      <input type="text" name="monto" inputmode="decimal" maxlength="30" value="{{ q.get('monto') or '' }}" placeholder="5,789.26">
     </label>
-    <label>Post Date desde<input type="date" name="desde" value="{{ f.desde.isoformat() if f.desde else '' }}"></label>
-    <label>Post Date hasta<input type="date" name="hasta" value="{{ f.hasta.isoformat() if f.hasta else '' }}"></label>
-    <label>Account<input type="number" name="account" min="0" max="9999" value="{{ f.account if f.account is not none else '' }}"></label>
-    <label>LoB
-      <select name="lob" multiple size="4">
-        {% for l in lobs %}<option value="{{ l.id }}"{% if l.id in f.lob_ids %} selected{% endif %}>{{ l.valor }}{% if not l.activo %} (inactivo){% endif %}</option>{% endfor %}
-      </select>
+    <label>Separación de cuentas
+      <input type="text" name="separacion" inputmode="decimal" maxlength="30" value="{{ q.get('separacion') or '' }}" placeholder="Monto original">
     </label>
-    <label>Prima
-      <select name="prima">
-        <option value="">Todas</option>
-        {% for v, t in (("Prima", "Prima"), ("No Prima", "No Prima"), ("vacio", "Vacío")) %}<option value="{{ v }}"{% if f.prima == v %} selected{% endif %}>{{ t }}</option>{% endfor %}
-      </select>
+    <label>Post Date del
+      <input type="date" name="desde" value="{{ f.desde.isoformat() if f.desde else '' }}">
     </label>
-    <label>Estado
-      <select name="estado">
-        <option value="">Todos</option>
-        {% for e in estados %}<option{% if f.estado == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
-      </select>
+    <label>al
+      <input type="date" name="hasta" value="{{ f.hasta.isoformat() if f.hasta else '' }}" title="Para un día específico, pon la misma fecha en los dos campos">
     </label>
-    <label>Banding
-      <select name="banding">
-        <option value="">Todos</option>
-        {% for b in bandas %}<option{% if f.banding == b %} selected{% endif %}>{{ b }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Comentario obligatorio
-      <select name="obligatorio">
-        <option value="">Todos</option>
-        {% for v in ("SI", "NO", "NA") %}<option{% if f.obligatorio == v %} selected{% endif %}>{{ v }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Status
-      <select name="status">
-        <option value="">Todos</option>
-        {% for s in statuses %}<option value="{{ s.id }}"{% if f.status_id == s.id %} selected{% endif %}>{{ s.valor }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Owner
-      <select name="owner">
-        <option value="">Todos</option>
-        {% for o in owners %}<option value="{{ o.id }}"{% if f.owner_id == o.id %} selected{% endif %}>{{ o.valor }}</option>{% endfor %}
-      </select>
-    </label>
-    {% for nombre, titulo, valor in (("confirmado", "Confirmado", f.confirmado), ("por_confirmar", "Por confirmar", f.por_confirmar), ("requiere_revision", "Requiere revisión", f.requiere_revision)) %}
-    <label>{{ titulo }}
-      <select name="{{ nombre }}">
-        <option value="">Todos</option>
-        <option value="si"{% if valor is true %} selected{% endif %}>Sí</option>
-        <option value="no"{% if valor is false %} selected{% endif %}>No</option>
-      </select>
-    </label>
-    {% endfor %}
-  </div>
-  <details class="filtros-cierre"{% if f.referencia_ids or f.periodo_cierre or f.linea_cierre or f.estado_cierre or f.sin_cierre or f.extraordinario is not none %} open{% endif %}>
-    <summary>Cierre de bancos</summary>
-    <div class="grid-filtros">
-      <label>Additional Reference
-        <input type="search" class="buscar-opciones" data-lista="filtro-ref" placeholder="Buscar referencia" aria-label="Buscar referencia">
-        <select name="ref" id="filtro-ref" multiple size="5">
-          {% for r in referencias_cierre %}<option value="{{ r.id }}"{% if r.id in f.referencia_ids %} selected{% endif %}>{{ r.valor }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Periodo de cierre<input type="month" name="periodo_cierre" value="{{ f.periodo_cierre or '' }}"></label>
-      <label>Línea de cierre
-        <select name="linea_cierre">
-          <option value="">Todas</option>
-          {% for c in codigos_cierre %}<option{% if f.linea_cierre == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Estado del cierre
-        <select name="estado_cierre">
-          <option value="">Todos</option>
-          {% for e in ("abierto", "cerrado") %}<option{% if f.estado_cierre == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Extraordinario
-        <select name="extraordinario">
-          <option value="">Todos</option>
-          <option value="si"{% if f.extraordinario is true %} selected{% endif %}>Sí</option>
-          <option value="no"{% if f.extraordinario is false %} selected{% endif %}>No</option>
-        </select>
-      </label>
+    <div class="campo-lob">
+      <span class="etiqueta-campo">LoB</span>
+      <details class="desplegable">
+        <summary>{% if f.lob_ids %}{{ f.lob_ids | length }} elegida{{ "s" if f.lob_ids | length > 1 }}{% else %}Todas{% endif %}</summary>
+        <div class="contenido">
+          <input type="search" class="buscar-opciones" data-lista="lista-lob" placeholder="Buscar LoB" aria-label="Buscar LoB">
+          <div id="lista-lob" class="lista-casillas">
+            {% for l in lobs %}<label><input type="checkbox" name="lob" value="{{ l.id }}"{% if l.id in f.lob_ids %} checked{% endif %}> {{ l.valor }}{% if not l.activo %} <small>(inactivo)</small>{% endif %}</label>{% endfor %}
+          </div>
+        </div>
+      </details>
     </div>
-    <label><input type="checkbox" name="sin_cierre" value="1"{% if f.sin_cierre %} checked{% endif %}> Sin cierre (pendientes)</label>
-  </details>
-  <fieldset class="casillas">
-    <label><input type="checkbox" name="sin_comentario" value="1"{% if f.sin_comentario %} checked{% endif %}> Sin comentario</label>
-    <label><input type="checkbox" name="seguimiento_vencido" value="1"{% if f.seguimiento_vencido %} checked{% endif %}> Seguimiento vencido</label>
-    {% if puede_eliminados %}<label><input type="checkbox" name="eliminados" value="1"{% if f.mostrar_eliminados %} checked{% endif %}> Mostrar eliminados</label>{% endif %}
-  </fieldset>
-  <details>
-    <summary>Columnas</summary>
-    <fieldset class="casillas">
-      {% for c in todas_columnas %}<label><input type="checkbox" name="col" value="{{ c.clave }}"{% if c in columnas %} checked{% endif %}> {{ c.titulo }}</label>{% endfor %}
-    </fieldset>
-  </details>
+    <div class="botones-filtro">
+      <button type="submit">Filtrar</button>
+      <a href="/registros" role="button" class="secondary outline">Limpiar</a>
+    </div>
+  </div>
+
+  <div class="filtros-extra">
+    <details class="desplegable">
+      <summary>Más filtros{% if n_mas %} <span class="contador">{{ n_mas }}</span>{% endif %}</summary>
+      <div class="contenido grid-filtros">
+        <label>Buscar texto
+          <input type="search" name="q" value="{{ f.texto or '' }}" maxlength="200" placeholder="Reference, insured, cuenta, póliza o correo">
+        </label>
+        <label>Account<input type="number" name="account" min="0" max="9999" value="{{ f.account if f.account is not none else '' }}"></label>
+        <label>Prima
+          <select name="prima">
+            <option value="">Todas</option>
+            {% for v, t in (("Prima", "Prima"), ("No Prima", "No Prima"), ("vacio", "Vacío")) %}<option value="{{ v }}"{% if f.prima == v %} selected{% endif %}>{{ t }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Estado
+          <select name="estado">
+            <option value="">Todos</option>
+            {% for e in estados %}<option{% if f.estado == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+          </select>
+        </label>
+        {{ si_no("confirmado", "Confirmado", f.confirmado) }}
+        {{ si_no("por_confirmar", "Por confirmar", f.por_confirmar) }}
+        {{ si_no("requiere_revision", "Requiere revisión", f.requiere_revision) }}
+        {% if puede_eliminados %}<label class="casilla"><input type="checkbox" name="eliminados" value="1"{% if f.mostrar_eliminados %} checked{% endif %}> Mostrar eliminados</label>{% endif %}
+      </div>
+    </details>
+    <details class="desplegable">
+      <summary>Comentarios{% if n_comentarios %} <span class="contador">{{ n_comentarios }}</span>{% endif %}</summary>
+      <div class="contenido grid-filtros">
+        <label>Status
+          <select name="status">
+            <option value="">Todos</option>
+            {% for s in statuses %}<option value="{{ s.id }}"{% if f.status_id == s.id %} selected{% endif %}>{{ s.valor }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Owner
+          <select name="owner">
+            <option value="">Todos</option>
+            {% for o in owners %}<option value="{{ o.id }}"{% if f.owner_id == o.id %} selected{% endif %}>{{ o.valor }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="casilla"><input type="checkbox" name="sin_comentario" value="1"{% if f.sin_comentario %} checked{% endif %}> Sin comentario</label>
+        <label class="casilla"><input type="checkbox" name="seguimiento_vencido" value="1"{% if f.seguimiento_vencido %} checked{% endif %}> Seguimiento vencido</label>
+      </div>
+    </details>
+    <details class="desplegable filtros-cierre">
+      <summary>Cierre de bancos{% if n_cierre %} <span class="contador">{{ n_cierre }}</span>{% endif %}</summary>
+      <div class="contenido grid-filtros">
+        <label>Additional Reference
+          <input type="search" class="buscar-opciones" data-lista="filtro-ref" placeholder="Buscar referencia" aria-label="Buscar referencia">
+          <select name="ref" id="filtro-ref" multiple size="5">
+            {% for r in referencias_cierre %}<option value="{{ r.id }}"{% if r.id in f.referencia_ids %} selected{% endif %}>{{ r.valor }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Periodo de cierre<input type="month" name="periodo_cierre" value="{{ f.periodo_cierre or '' }}"></label>
+        <label>Línea de cierre
+          <select name="linea_cierre">
+            <option value="">Todas</option>
+            {% for c in codigos_cierre %}<option{% if f.linea_cierre == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Estado del cierre
+          <select name="estado_cierre">
+            <option value="">Todos</option>
+            {% for e in ("abierto", "cerrado") %}<option{% if f.estado_cierre == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+          </select>
+        </label>
+        {{ si_no("extraordinario", "Extraordinario", f.extraordinario) }}
+        <label class="casilla"><input type="checkbox" name="sin_cierre" value="1"{% if f.sin_cierre %} checked{% endif %}> Sin Additional Reference (pendientes)</label>
+      </div>
+    </details>
+    <details class="desplegable desplegable-derecha">
+      <summary>Columnas ({{ columnas | length }})</summary>
+      <div class="contenido">
+        <div class="lista-casillas columnas-elegir">
+          {% for c in todas_columnas %}<label><input type="checkbox" name="col" value="{{ c.clave }}"{% if c in columnas %} checked{% endif %}> {{ c.titulo }}</label>{% endfor %}
+        </div>
+        <button type="submit" class="secondary">Mostrar columnas</button>
+      </div>
+    </details>
+  </div>
+  {% if f.banding %}<input type="hidden" name="banding" value="{{ f.banding }}">{% endif %}
+  {% if f.obligatorio %}<input type="hidden" name="obligatorio" value="{{ f.obligatorio }}">{% endif %}
   <input type="hidden" name="orden" value="{{ f.orden }}">
   <input type="hidden" name="dir" value="{{ 'desc' if f.descendente else 'asc' }}">
   <input type="hidden" name="por_pagina" value="{{ pagina.por_pagina }}">
-  <div class="acciones">
-    <button type="submit">Aplicar</button>
-    <a href="/registros" role="button" class="secondary outline">Limpiar filtros</a>
-  </div>
 </form>
 
 {% if aviso %}<p class="aviso-error" role="alert">{{ aviso }}</p>{% endif %}
-<dl class="barra-totales" aria-label="Totales de lo filtrado">
-  <dt>Registros</dt><dd class="numero">{{ "{:,}".format(totales.cantidad) }}</dd>
-  <dt>Suma neta</dt><dd class="numero">{{ totales.neta | monto }}</dd>
-  <dt>Positivos</dt><dd class="numero">{{ totales.positivos | monto }}</dd>
-  <dt>Negativos</dt><dd class="numero">{{ totales.negativos | monto }}</dd>
-</dl>
-<div class="acciones">
-  <p class="resumen">{{ pagina.total }} registro(s). Página {{ pagina.pagina }} de {{ pagina.paginas }}.</p>
-  {% if puede_exportar %}<a href="{{ url_exportar }}" role="button" class="secondary outline" download>Exportar a Excel</a>{% endif %}
+<div class="barra-tabla">
+  <dl class="barra-totales" aria-label="Totales de lo filtrado">
+    <dt>Registros</dt><dd class="numero">{{ "{:,}".format(totales.cantidad) }}</dd>
+    <dt>Suma neta</dt><dd class="numero">{{ totales.neta | monto }}</dd>
+    <dt>Positivos</dt><dd class="numero">{{ totales.positivos | monto }}</dd>
+    <dt>Negativos</dt><dd class="numero">{{ totales.negativos | monto }}</dd>
+  </dl>
+  <div class="acciones">
+    <p class="resumen">{{ pagina.total }} registro(s). Página {{ pagina.pagina }} de {{ pagina.paginas }}.</p>
+    {% if puede_exportar %}<a href="{{ url_exportar }}" role="button" class="secondary outline" download>Exportar a Excel</a>{% endif %}
+  </div>
 </div>
 
 <div class="registros">

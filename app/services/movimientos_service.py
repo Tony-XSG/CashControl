@@ -71,6 +71,9 @@ class Filtros:
     desde: date | None = None
     hasta: date | None = None
     account: int | None = None
+    # Rediseño 2026-12-18: búsqueda por importe (centavos; coincide con o sin signo).
+    monto: int | None = None
+    separacion: int | None = None
     lob_ids: list[int] = field(default_factory=list)
     prima: str | None = None
     estado: str | None = None
@@ -200,6 +203,17 @@ def _condiciones(f: Filtros, p: Parametros) -> list[Any]:
         c.append(M.post_date <= f.hasta)
     if f.account is not None:
         c.append(M.account == f.account)
+    if f.monto is not None:
+        c.append(A.monto_centavos.in_(sorted({f.monto, -f.monto})))
+    if f.separacion is not None:
+        partes = aliased(Asignacion)
+        separados = (
+            select(partes.movimiento_id)
+            .group_by(partes.movimiento_id)
+            .having(func.count(partes.id) >= 2)
+        )
+        c.append(M.monto_original_centavos.in_(sorted({f.separacion, -f.separacion})))
+        c.append(M.id.in_(separados))
     if f.lob_ids:
         c.append(A.lob_id.in_(f.lob_ids))
     if f.prima:
@@ -456,9 +470,10 @@ def contar(db: Session, f: Filtros, p: Parametros) -> int:
 # Tarjetas del tablero (B12): (título, filtros, parámetros de la URL de Registros).
 TARJETAS: tuple[tuple[str, dict[str, Any], str], ...] = (
     ("Sin comentario", {"sin_comentario": True}, "sin_comentario=1"),
-    ("Seguimiento vencido", {"seguimiento_vencido": True}, "seguimiento_vencido=1"),
     ("Por confirmar", {"por_confirmar": True}, "por_confirmar=si"),
     ("Sin clasificar", {"estado": calculos.UNALLOCATED}, "estado=Unallocated"),
+    ("Sin Additional Reference", {"sin_cierre": True}, "sin_cierre=1"),
+    ("Seguimiento vencido", {"seguimiento_vencido": True}, "seguimiento_vencido=1"),
     ("Con revisión pendiente", {"requiere_revision": True}, "requiere_revision=si"),
 )
 
@@ -477,6 +492,16 @@ def tarjetas(db: Session, p: Parametros) -> list[tuple[str, int, str]]:
         (titulo, contar(db, Filtros(**filtros), p), f"/registros?{parametros}")
         for titulo, filtros, parametros in TARJETAS
     ]
+
+
+def por_estado(db: Session, p: Parametros) -> tuple[int, list[tuple[str, int, str]]]:
+    """Total de registros activos y cuántos hay en cada estado, para la gráfica del tablero."""
+    total = contar(db, Filtros(), p)
+    estados = [
+        (estado, contar(db, Filtros(estado=estado), p), f"/registros?estado={estado}")
+        for estado in calculos.ESTADOS
+    ]
+    return total, estados
 
 
 def actividad_reciente(

@@ -166,3 +166,9 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-18 | P38 se comprueba capturando el SQL real (evento before_cursor_execute) durante todo el flujo del cierre, en vez de revisar el código fuente. | Detecta también subconsultas que genere el ORM; corre igual en SQLite y PostgreSQL. |
 | 2026-12-18 | P40 se cubre con la suite completa en los dos motores más una prueba que exige que cada ID P01 a P39 aparezca en alguna prueba. | Evita que una prueba de aceptación se pierda al adaptar archivos. |
 | 2026-12-18 | La regresión en PostgreSQL de CR-5 se corrió en el contenedor de desarrollo; en el equipo de Dani queda pendiente hasta que TI habilite WSL 2 para Docker. | Docker Desktop no arranca contenedores en ese equipo. |
+| 2026-12-18 | Paleta en variables CSS tomada de la plantilla de reportes: azul petróleo #1b6f8a (botones y enlaces, 5.7:1 sobre blanco), índigo #3a4fb8 (degradado), turquesa #5bb4cb solo decorativo y #2e8fa8 para barras. | Los turquesas claros de la plantilla no alcanzan contraste para texto. |
+| 2026-12-18 | Siempre tema claro (data-theme="light"). | El tema oscuro automático de Pico cambiaba la paleta según el equipo. |
+| 2026-12-18 | La búsqueda por Amount y por Separación de cuentas es por importe exacto y encuentra el valor con o sin signo. | Así se busca un monto de la lista del banco sin saber si viene como cargo o abono. |
+| 2026-12-18 | Banding y Comentario obligatorio salen de los filtros visibles, pero la URL los sigue aceptando. | Dani: no se usan; mantenerlos en la URL no rompe enlaces guardados. |
+| 2026-12-18 | El texto libre (Reference, insured, póliza, correo) pasa a «Más filtros». | Dani pidió a la vista solo Amount, Separación, fechas y LoB. |
+| 2026-12-18 | Gráficas del tablero en SVG generado en la plantilla, sin JavaScript ni estilos en línea. | La CSP no permite estilos en línea ni bibliotecas nuevas. |

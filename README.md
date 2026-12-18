@@ -78,6 +78,13 @@ bash (macOS o Linux):
 Abre http://127.0.0.1:8000/salud y debes ver `{"estado":"ok"}`. Para entrar al sistema abre
 http://127.0.0.1:8000/login con el administrador que creaste con `scripts.crear_admin`.
 
+## Diseño
+
+Los colores y medidas están en variables CSS al inicio de `app/static/css/app.css` (paleta de la
+plantilla de reportes: azul petróleo, turquesa e índigo sobre fondos claros). Para ajustar un
+color se cambia ahí y en ningún otro lugar. Los colores de estado (Applied, Unapplied,
+Unallocated) no cambian y siempre van con su texto. La interfaz usa siempre el tema claro.
+
 ## Usuarios y seguridad
 
 - Tres roles: administrador de bancos, analista y lectura. Cada ruta verifica permisos, no nombres
@@ -92,12 +99,25 @@ http://127.0.0.1:8000/login con el administrador que creaste con `scripts.crear_
 
 ## Tablero y Registros
 
-- **Tablero** (`/`): cinco tarjetas (Sin comentario, Seguimiento vencido, Por confirmar, Sin
-  clasificar y Con revisión pendiente). Cada una abre Registros ya filtrado. Debajo, tu actividad
-  reciente y los últimos cambios de todos.
+- **Tablero** (`/`): total de registros activos y seis tarjetas de pendientes (Sin comentario,
+  Por confirmar, Sin clasificar, Sin Additional Reference, Seguimiento vencido y Con revisión
+  pendiente), cada una con su cifra, una barra con el porcentaje del total y el enlace a
+  Registros ya filtrado. Debajo, la barra **Registros por estado** (Applied, Unapplied,
+  Unallocated, con cifra y porcentaje), tu actividad reciente y los últimos cambios de todos.
 - **Registros** (`/registros`): una fila por asignación con Estado, Días, Banding, Comentario
   obligatorio y Separación de cuentas calculados al consultar (B8.1). Los filtros, el orden, la
   página y las columnas elegidas quedan en la URL, así que puedes guardarla o compartirla.
+  - Siempre a la vista: **Amount** y **Separación de cuentas** (importe exacto, con o sin signo;
+    acepta 1234.56, 1,234.56 o $1,234.56), **Post Date del / al** (para un día, la misma fecha
+    en los dos) y **LoB** (varias, con búsqueda).
+  - En desplegables que no empujan la tabla: **Más filtros** (texto, Account, Prima, Estado,
+    Confirmado, Por confirmar, Requiere revisión, eliminados), **Comentarios** (Status, Owner,
+    Sin comentario, Seguimiento vencido), **Cierre de bancos** y **Columnas**. Cada uno muestra
+    cuántos filtros tiene activos.
+  - Columnas por defecto, en este orden: ID, Prima, LoB, Reference, Additional Reference, Post
+    Date, Amount, Separación de cuentas, Policy Number, Insured, Estado, Confirmado, Último
+    comentario y Última modificación. Account, Días, Banding, Comentario obligatorio y las demás
+    se agregan desde **Columnas**.
 - Al hacer clic en el ID se abre el panel lateral con las pestañas **Detalle**, **Separación**,
   **Comentarios** e **Historial** (ver abajo).
 - Los días se cuentan con la fecha de hoy en `APP_TIMEZONE`, y las horas se muestran en esa zona.

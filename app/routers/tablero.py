@@ -1,4 +1,5 @@
-"""Tablero (B12): cinco tarjetas con conteos y la actividad reciente."""
+"""Tablero (B12): tarjetas con conteos, gráficas de pendientes y de estados, y la actividad
+reciente."""
 
 from typing import Annotated
 
@@ -18,8 +19,11 @@ def inicio(
 ) -> Response:
     """Tablero con tarjetas que enlazan a Registros ya filtrado."""
     p = calculos.parametros_actuales()
+    total, estados = movimientos_service.por_estado(db, p)
     datos = {
         "tarjetas": movimientos_service.tarjetas(db, p),
+        "total": total,
+        "estados": estados,
         "mi_actividad": movimientos_service.actividad_reciente(db, ctx.usuario.id),
         "actividad": movimientos_service.actividad_reciente(db),
     }

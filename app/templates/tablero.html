@@ -14,22 +14,61 @@
 <p>Sin cambios todavía.</p>
 {% endif %}
 {% endmacro %}
+{% macro porcentaje(n) -%}{{ "%.1f" | format(n * 100 / total) if total else "0.0" }}{%- endmacro %}
 {% block contenido %}
-<h1>Tablero</h1>
-<p>Hola, {{ ctx.usuario.nombre_completo }}.</p>
-<section class="tarjetas" aria-label="Pendientes">
-  {% for titulo, cantidad, enlace in tarjetas %}
-  <article class="tarjeta">
-    <a href="{{ enlace }}"><span class="cifra">{{ cantidad }}</span>{{ titulo }}</a>
-  </article>
-  {% endfor %}
+<div class="tablero-encabezado">
+  <div>
+    <h1>Tablero</h1>
+    <p>Hola, {{ ctx.usuario.nombre_completo }}.</p>
+  </div>
+  <a class="total-registros" href="/registros">
+    <span class="cifra-total">{{ "{:,}".format(total) }}</span>
+    <span>registros activos</span>
+  </a>
+</div>
+
+<section aria-labelledby="titulo-pendientes">
+  <h2 id="titulo-pendientes">Pendientes</h2>
+  <div class="tarjetas">
+    {% for titulo, cantidad, enlace in tarjetas %}
+    <a class="tarjeta{% if loop.index <= 4 %} tarjeta-principal{% endif %}" href="{{ enlace }}" title="{{ titulo }}: {{ '{:,}'.format(cantidad) }} de {{ '{:,}'.format(total) }} registros ({{ porcentaje(cantidad) }}%)">
+      <span class="titulo-tarjeta">{{ titulo }}</span>
+      <span class="cifra">{{ cantidad }}</span>
+      <svg class="medidor" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <rect class="medidor-fondo" x="0" y="0" width="100" height="6" rx="3"></rect>
+        {% if cantidad %}<rect class="medidor-valor" x="0" y="0" width="{{ [porcentaje(cantidad) | float, 2] | max }}" height="6" rx="3"></rect>{% endif %}
+      </svg>
+      <span class="detalle-tarjeta">{{ porcentaje(cantidad) }}% del total · Ver registros</span>
+    </a>
+    {% endfor %}
+  </div>
 </section>
-<div class="grid">
-  <section>
+
+<section class="tarjeta-grafica" aria-labelledby="titulo-estados">
+  <h2 id="titulo-estados">Registros por estado</h2>
+  {% if total %}
+  <svg class="barra-estados" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="{% for e, n, _ in estados %}{{ e }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}">
+    {%- set ns = namespace(x=0) -%}
+    {%- for estado, cantidad, enlace in estados %}{% if cantidad %}
+    {%- set ancho = cantidad * 100 / total -%}
+    <a href="{{ enlace }}"><rect class="segmento-{{ estado | lower }}" x="{{ '%.3f' | format(ns.x) }}" y="0" width="{{ '%.3f' | format([ancho - 0.4, 0.3] | max) }}" height="10"><title>{{ estado }}: {{ '{:,}'.format(cantidad) }} ({{ porcentaje(cantidad) }}%)</title></rect></a>
+    {%- set ns.x = ns.x + ancho -%}
+    {% endif %}{% endfor %}
+  </svg>
+  {% endif %}
+  <ul class="leyenda">
+    {% for estado, cantidad, enlace in estados %}
+    <li><span class="muestra segmento-{{ estado | lower }}" aria-hidden="true"></span><a href="{{ enlace }}">{{ estado }}</a> <strong class="numero">{{ "{:,}".format(cantidad) }}</strong> <small>({{ porcentaje(cantidad) }}%)</small></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<div class="grid actividad-reciente">
+  <section class="tarjeta-grafica">
     <h2>Mi actividad reciente</h2>
     {{ lista_actividad(mi_actividad) }}
   </section>
-  <section>
+  <section class="tarjeta-grafica">
     <h2>Últimos cambios de todos</h2>
     {{ lista_actividad(actividad) }}
   </section>

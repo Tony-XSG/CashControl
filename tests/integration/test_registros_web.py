@@ -66,10 +66,31 @@ def _filas(html: str) -> int:
 
 def test_lista_muestra_calculados_y_columnas_por_defecto(web) -> None:
     datos = _preparar(web)
-    html = web.con_sesion("lectura").get("/registros").text
+    cliente = web.con_sesion("lectura")
+    html = cliente.get("/registros").text
     assert _filas(html) == 4
-    for texto in ("Unapplied", "Unallocated", "Applied", "31-60 días", "0-30 días", "Días"):
+    for texto in ("Unapplied", "Unallocated", "Applied", "Additional Reference", "Policy Number"):
         assert texto in html
+    encabezados = re.findall(r'<th scope="col"><a [^>]*>([^<▼▲]+?)\s*(?:[▼▲])?</a>', html)
+    assert encabezados == [
+        "ID",
+        "Prima",
+        "LoB",
+        "Reference",
+        "Additional Reference",
+        "Post Date",
+        "Amount",
+        "Separación de cuentas",
+        "Policy Number",
+        "Insured",
+        "Estado",
+        "Confirmado",
+        "Último comentario",
+        "Última modificación",
+    ]
+    opcional = cliente.get("/registros?col=id&col=dias&col=banding").text
+    for texto in ("31-60 días", "0-30 días", "Días"):
+        assert texto in opcional
     assert "Asegurado Borrado" not in html
     assert f'href="/registros/{datos["viejo"]}"' in html
 
@@ -118,7 +139,7 @@ def test_selector_de_columnas(web) -> None:
 def test_orden_y_paginacion_conservan_filtros(web) -> None:
     _preparar(web)
     html = web.con_sesion("lectura").get("/registros?estado=Unapplied&por_pagina=25").text
-    assert "/registros?estado=Unapplied&amp;por_pagina=25&amp;orden=dias&amp;dir=desc" in html
+    assert "/registros?estado=Unapplied&amp;por_pagina=25&amp;orden=amount&amp;dir=desc" in html
 
 
 def test_panel_detalle_e_historial(web) -> None:
@@ -141,23 +162,24 @@ def test_panel_detalle_e_historial(web) -> None:
 def test_tablero_cuenta_y_enlaza(web) -> None:
     datos = _preparar(web)
     html = web.con_sesion("analista").get("/").text
-    tarjetas = dict(
-        (titulo, int(cifra))
-        for cifra, titulo in re.findall(r'<span class="cifra">(\d+)</span>([^<]+)</a>', html)
-    )
+    patron = r'<span class="titulo-tarjeta">([^<]+)</span>\s*<span class="cifra">(\d+)</span>'
+    tarjetas = {titulo: int(cifra) for titulo, cifra in re.findall(patron, html)}
     assert tarjetas == {
         "Sin comentario": 1,
         "Seguimiento vencido": 1,
         "Por confirmar": 1,
         "Sin clasificar": 1,
+        "Sin Additional Reference": 3,
         "Con revisión pendiente": 1,
     }
+    assert "Registros por estado" in html and 'class="barra-estados"' in html
     for enlace in (
         "/registros?sin_comentario=1",
         "/registros?seguimiento_vencido=1",
         "/registros?por_confirmar=si",
         "/registros?estado=Unallocated",
         "/registros?requiere_revision=si",
+        "/registros?sin_cierre=1",
     ):
         assert f'href="{enlace}"' in html
     assert "Mi actividad reciente" in html
@@ -171,3 +193,17 @@ def test_mi_actividad_solo_del_usuario(web) -> None:
     mia = html[html.index("Mi actividad reciente") : html.index("Últimos cambios de todos")]
     assert "Sin cambios todavía" in mia
     assert f'href="/registros/{datos["viejo"]}"' in html
+
+
+def test_busqueda_por_amount_y_separacion_de_cuentas(web) -> None:
+    datos = _preparar(web)
+    with web.fabrica.begin() as s:
+        crear_movimiento(s, HOY, [{"monto_centavos": -123_456, "insured": "Monto negativo"}])
+    cliente = web.con_sesion("lectura")
+    assert _filas(cliente.get("/registros?monto=1,234.56").text) == 1
+    assert _filas(cliente.get("/registros?monto=%241234.56").text) == 1
+    html = cliente.get("/registros?separacion=200.00").text
+    assert _filas(html) == 2
+    assert all(f'href="/registros/{i}"' in html for i in datos["dividido"])
+    assert _filas(cliente.get("/registros?separacion=100").text) == 0
+    assert _filas(cliente.get("/registros?monto=abc").text) == 5

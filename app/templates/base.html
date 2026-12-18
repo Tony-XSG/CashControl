@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,7 +17,7 @@
 <body hx-headers='{{ {"X-CSRF-Token": csrf} | tojson }}'>
   <header class="barra">
     <nav class="container-fluid">
-      <ul><li><strong>Seguimiento de Cash</strong></li></ul>
+      <ul><li><strong class="marca"><span>CC</span>Seguimiento de Cash</strong></li></ul>
       {% if ctx %}
       <ul>
         {% for texto, ruta in enlaces %}
@@ -33,7 +33,7 @@
       {% endif %}
     </nav>
   </header>
-  <main class="container">
+  <main class="{% block clase_main %}container{% endblock %}">
     {% block contenido %}{% endblock %}
   </main>
 </body>

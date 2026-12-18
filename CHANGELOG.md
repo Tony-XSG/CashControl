@@ -2,6 +2,14 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [Sin publicar] — Rediseño de la interfaz
+
+- Variables CSS de diseño con la paleta de la plantilla de reportes; encabezado con degradado, tarjetas y tablas con superficies claras. Siempre tema claro. Sin dependencias nuevas.
+- Registros: filtros principales a la vista (Amount, Separación de cuentas, Post Date del/al, LoB con varias y búsqueda); el resto en desplegables flotantes (Más filtros, Comentarios, Cierre de bancos, Columnas) con contador de filtros activos. Banding y Comentario obligatorio salen de los filtros (siguen funcionando por URL). La tabla usa todo el ancho y la altura disponible.
+- Nuevos parámetros `monto` y `separacion` en Registros (importe exacto, con o sin signo).
+- Columnas por defecto en el orden pedido; Account, Días, Banding y Comentario obligatorio pasan a opcionales.
+- Tablero: tarjeta Sin Additional Reference, total de registros activos, barra de porcentaje en cada tarjeta y barra Registros por estado (SVG, sin JavaScript, compatible con la CSP).
+
 ## [Sin publicar] — Cambio 1: Additional Reference restringida y Cierre de bancos
 
 ### CR-1: modelo, migración de datos, permisos y semillas

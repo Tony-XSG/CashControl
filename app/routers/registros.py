@@ -38,7 +38,7 @@ from app.services import (
     registro_service,
 )
 from app.services.movimientos_service import CLAVES_ORDEN, TAMANOS_PAGINA, Filtros
-from app.services.normalizacion import texto_decimal
+from app.services.normalizacion import leer_monto_captura, texto_decimal
 
 router = APIRouter(prefix="/registros")
 Lector = Annotated[Contexto, Depends(requiere_permiso("registros.ver"))]
@@ -58,32 +58,33 @@ class Columna:
 
 
 COLUMNAS: tuple[Columna, ...] = (
+    # Orden y columnas por defecto pedidos por Dani (rediseño 2026-12-18).
     Columna("id", "ID", True, "id"),
-    Columna("post_date", "Post Date", True, "post_date"),
-    Columna("account", "Account", True, "account"),
-    Columna("reference", "Reference", True, "reference"),
-    Columna("insured", "Insured", True, "insured"),
-    Columna("lob", "LoB", True, "lob"),
     Columna("prima", "Prima", True, "prima"),
+    Columna("lob", "LoB", True, "lob"),
+    Columna("reference", "Reference", True, "reference"),
+    Columna("referencia_adicional", "Additional Reference", True, "referencia_adicional"),
+    Columna("post_date", "Post Date", True, "post_date"),
     Columna("amount", "Amount", True, "amount"),
     Columna("separacion", "Separación de cuentas", True, "separacion"),
+    Columna("policy_number", "Policy Number", True, "policy_number"),
+    Columna("insured", "Insured", True, "insured"),
     Columna("estado", "Estado", True, "estado"),
-    Columna("dias", "Días", True, "dias"),
-    Columna("banding", "Banding", True, "banding"),
-    Columna("obligatorio", "Comentario obligatorio", True, "obligatorio"),
-    Columna("ultimo_comentario", "Último comentario", True, "ultimo_comentario"),
     Columna("confirmado", "Confirmado", True, "confirmado"),
+    Columna("ultimo_comentario", "Último comentario", True, "ultimo_comentario"),
     Columna("modificado", "Última modificación", True, "modificado"),
+    Columna("account", "Account", False, "account"),
+    Columna("dias", "Días", False, "dias"),
+    Columna("banding", "Banding", False, "banding"),
+    Columna("obligatorio", "Comentario obligatorio", False, "obligatorio"),
+    Columna("por_confirmar", "Por Confirmar", False, "por_confirmar"),
     Columna("trc_number", "TRC Number", False, "trc_number"),
     Columna("account_number", "Account Number", False, "account_number"),
     Columna("account_type", "Account Type", False, "account_type"),
     Columna("account_name", "Account Name", False, "account_name"),
-    Columna("referencia_adicional", "Additional Reference", False, "referencia_adicional"),
-    Columna("policy_number", "Policy Number", False, "policy_number"),
     Columna("descripcion", "Description", False),
     Columna("tipo", "Type", False),
     Columna("texto", "Text", False),
-    Columna("por_confirmar", "Por Confirmar", False, "por_confirmar"),
     Columna("ref_asignada_por", "Referencia asignada por", False, "ref_asignada_por"),
     Columna("ref_asignada_en", "Fecha de asignación", False, "ref_asignada_en"),
     Columna("correo", "Correo Monto de Confirmación", False),
@@ -127,6 +128,17 @@ def _opcion(valor: str | None, opciones: tuple[str, ...] | frozenset[str]) -> st
     return valor if valor in opciones else None
 
 
+def _monto(valor: str | None) -> int | None:
+    """Importe escrito por la persona (1234.56, 1,234.56 o $1,234.56) en centavos, sin signo."""
+    texto = (valor or "").replace("$", "").replace(" ", "").strip()[:30]
+    if not texto:
+        return None
+    try:
+        return abs(leer_monto_captura(texto))
+    except ValueError:
+        return None
+
+
 def _periodo(valor: str | None) -> str | None:
     """Periodo AAAA-MM (de un input type=month)."""
     texto = (valor or "").strip()
@@ -154,6 +166,8 @@ def leer_filtros(q: QueryParams, puede_ver_eliminados: bool) -> Filtros:
         desde=_fecha(q.get("desde")),
         hasta=_fecha(q.get("hasta")),
         account=_entero(q.get("account"), 0, 9999),
+        monto=_monto(q.get("monto")),
+        separacion=_monto(q.get("separacion")),
         lob_ids=lobs[:100],
         prima=_opcion(q.get("prima"), ("Prima", "No Prima", "vacio")),
         estado=_opcion(q.get("estado"), calculos.ESTADOS),
