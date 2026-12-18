@@ -36,10 +36,14 @@ Todas piden la contraseña propia con `auth_service.exigir_reautenticacion`: cad
 | Cualquier otra ruta que intente cambiar esos campos | Ninguno: 403 y ACCESO_DENEGADO | | | `::test_p26_analista_y_lectura_reciben_403_en_todas_las_rutas`, `::test_p26_con_htmx_el_403_muestra_el_mensaje_en_el_panel_y_se_audita` |
 | Separar, cambiar el monto o eliminar con referencia | `asignaciones.editar` o `registros.editar_banco` o `registros.eliminar`, más `referencia_adicional.editar` para separar | Sí | Sí, con el cierre abierto | `::test_p32_*`, `::test_p33_*` |
 | Crear un cierre y asignar en lote, o agregar a uno abierto | `cierres.administrar` y `referencia_adicional.editar` | Una vez por lote | No (nota opcional) | `test_cierres_servicio.py::test_v1_contrasena_incorrecta_no_crea_nada`, `test_cierres_web.py::test_asistente_v10_y_contrasena_incorrecta` |
+| Conciliar lista de montos (asigna una referencia, y puede pasar registros a la LoB del cierre) | `cierres.administrar` y `referencia_adicional.editar` | Una vez por lista | No (nota opcional); el cambio de LoB se audita como ASIG_EDITAR | `test_conciliacion.py::test_conciliar_asigna_una_sola_referencia_y_pasa_de_linea`, `::test_conciliar_rechaza_y_no_escribe`, `::test_pantalla_solo_admin` |
 | Quitar montos de un cierre | Igual | Sí | Sí | `test_cierres_servicio.py::test_agregar_quitar_cerrar_y_reabrir` |
 | Cerrar el bordero | Igual | Sí | No | Igual |
 | Reabrir un cierre | Igual | Sí | Sí | Igual, y `test_cierres_web.py::test_detalle_quitar_cerrar_y_reabrir` |
 | Exportar el cierre | `registros.exportar` y `cierres.ver` | No | No | `test_cierres_web.py::test_p39_exportacion_igual_a_la_pantalla` (EXPORTAR_CIERRE, textos con protección de fórmulas) |
+| Exportar el resultado de una lista conciliada | `registros.exportar` y `cierres.administrar` | No | No | `test_conciliacion.py::test_pantalla_buscar_confirmar_y_exportar` (EXPORTAR_CIERRE con el resumen de la lista) |
+
+Portabilidad del SQL (P38): todos los UPDATE del cierre van por lista de id en lotes de 500, sin subconsultas sobre la misma tabla; `test_p38_p40.py` lo comprueba con el SQL real en SQLite y PostgreSQL.
 
 ## Controles adicionales del despliegue
 

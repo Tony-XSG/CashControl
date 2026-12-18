@@ -339,6 +339,16 @@ docker compose -f docker/docker-compose.pruebas.yml up -d --wait
 docker compose -f docker/docker-compose.pruebas.yml down
 ```
 
+### Cambio 1 (P26 a P40)
+
+Las pruebas del Cambio 1 están en `tests/integration/test_referencia_permisos.py` (P26, P27,
+P32, P33), `test_migracion_cierres.py` (P35), `test_cierres_servicio.py` (P28 a P30, P34, P36),
+`test_cierres_web.py` (P31, P39), `test_conciliacion.py` (Conciliar lista de montos),
+`tests/rendimiento/test_p37.py` (P37) y `test_p38_p40.py`. P38 revisa el SQL real que el flujo
+del cierre manda a la base y falla si algún UPDATE lleva una subconsulta; corre en los dos
+motores. P40 falla si alguna prueba de aceptación P01 a P39 se queda sin prueba automática; la
+regresión de P01 a P25 es la suite completa en SQLite y en PostgreSQL.
+
 Para usar otra base define `PRUEBAS_DATABASE_URL` (la suite borra y crea las tablas en ella: nunca
 apuntes a una base con datos). Las pruebas propias de SQLite (P25 y llaves foráneas de SQLite)
 se omiten en PostgreSQL.

@@ -24,6 +24,11 @@ Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 - Se guardan quién y cuándo identificó la LoB (`lob_asignado_*`) y asignó la referencia (`ref_asignada_*`).
 - Pruebas: `tests/integration/test_referencia_permisos.py` con P26, P27, P32 y P33.
 
+### CR-5: regresión y documentación
+- `tests/integration/test_p38_p40.py`: P38 captura cada UPDATE que el flujo del cierre (crear, agregar, quitar, cambio individual, cerrar, reabrir y conciliar lista) manda a la base y falla si alguno lleva subconsulta; P40 falla si alguna prueba de aceptación P01 a P39 no tiene prueba automática.
+- Regresión completa: SQLite 529 pasan (5 omitidas: copiar BD, que es solo de PostgreSQL, y 4 de la guía anónima, que en el contenedor no existe; en tu equipo sí corren); PostgreSQL 516 pasan (18 omitidas: las propias de SQLite y las de la guía).
+- README (sección «Cambio 1 (P26 a P40)»), DECISIONES y SEGURIDAD (fila de Conciliar lista de montos).
+
 ### Ajuste: Conciliar lista de montos
 - Nueva pantalla `/cierres/conciliar` (solo administrador de bancos): se pega la lista de Post Date y Amount (ID opcional), se busca cada renglón en todas las líneas y años y se decide por renglón asignar, pasar a la LoB de la línea del cierre y asignar, o no incluir. Una sola Additional Reference para toda la lista (cierre nuevo o abierto), con contraseña, bloqueo, V6 y V10.
 - `app/services/conciliacion_service.py`, `app/exporters/excel_conciliacion.py` (resultado por renglón en Excel, auditado como EXPORTAR_CIERRE) y `app/static/js/conciliar.js` (totales en vivo).
