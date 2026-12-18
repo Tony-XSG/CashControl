@@ -267,6 +267,19 @@ ejemplo `CPE B89 12-26` o `CPE B90 12-26 EXT - 1`. La genera el sistema.
      negativos.
   3. *Confirmar*: resumen con desglose por Account, casilla «Revisé la selección» y tu
      contraseña. Si la selección cambió desde que la revisaste, no se guarda y pide actualizar.
+- **Conciliar lista de montos** (botón en Cierre de bancos y en el detalle de un cierre
+  abierto): para la lista de montos de distintos meses y años que le mandan al administrador.
+  1. Elige la línea y el cierre nuevo (o un cierre abierto de esa línea).
+  2. Pega la lista desde Excel: columnas Post Date (dd/mm/aaaa) y Amount; una tercera columna
+     ID opcional busca por el ID de Registros (por ejemplo 1532 o 1532.2). Hasta 2000 renglones.
+  3. **Buscar** revisa cada renglón en todos los registros (todas las líneas y años) y muestra
+     su estado: Encontrado, Encontrado en otra línea o sin LoB, Varias coincidencias, Ya tiene
+     Additional Reference (dice cuál), Repetido en la lista, No existe o Renglón inválido.
+  4. En cada renglón decides: asignar el registro, **pasarlo a la LoB de la línea del cierre y
+     asignarlo** (queda auditado como cambio de LoB) o **No incluir**. Solo los «Encontrado»
+     vienen elegidos. Todos los elegidos reciben la misma Additional Reference: la del cierre.
+  5. «Revisé la lista» y tu contraseña. **Descargar resultado en Excel** baja el estado de cada
+     renglón, para responder a quien mandó la lista (también desde la pantalla de resultado).
 - **Detalle del cierre**: encabezado, totales y registros. Abierto: **Agregar montos**,
   **Quitar seleccionados** (motivo y contraseña) y **Cerrar bordero** (contraseña; avisa si
   quedan montos del periodo sin referencia). Cerrado: **Reabrir** (motivo y contraseña).

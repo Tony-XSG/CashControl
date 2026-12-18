@@ -4,6 +4,17 @@
 {% set c = resultado.cierre %}
 <h1>{% if agregado %}Montos agregados{% else %}Cierre creado{% endif %}</h1>
 <p class="aviso-ok" role="status">Se asignaron <strong>{{ resultado.totales.cantidad }}</strong> registros por <strong>{{ resultado.totales.neta | monto }}</strong> a <strong>{{ c.valor }}</strong>.</p>
+{% if conciliacion %}
+<p>Lista de {{ conciliacion.renglones }} renglones: {{ conciliacion.movidos }} pasados a la línea {{ c.lob_codigo }} y {{ conciliacion.excluidos }} sin incluir.</p>
+{% if puede_exportar %}
+<form method="post" action="/cierres/conciliar/exportar">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="codigo" value="{{ c.lob_codigo }}">
+  <textarea name="lista" hidden>{{ lista }}</textarea>
+  <button type="submit" class="secondary">Descargar el resultado de la lista en Excel</button>
+</form>
+{% endif %}
+{% endif %}
 <ul>
   <li><a href="/registros?ref={{ c.id }}">Ver los registros del cierre</a></li>
   <li><a href="/cierres/{{ c.id }}">Ir al cierre para cerrar este bordero</a></li>

@@ -599,6 +599,74 @@ def _confirmar_transaccion(db: Session) -> None:
 # --- Operaciones --------------------------------------------------------------------------
 
 
+def preparar_referencia(
+    db: Session, datos: DatosCierre, codigo: str, periodo: str, sufijo: str | None
+) -> tuple[int, str]:
+    """Número B y valor de un cierre nuevo (V4 y V5). Se llama con el bloqueo tomado."""
+    propuesto = proponer_numero(db, codigo)
+    numero = datos.numero_b if datos.numero_b is not None else propuesto
+    if numero < 1:
+        raise ErrorEdicion("El número B debe ser un entero positivo.")
+    repetido = db.scalar(select(func.count()).where(R.lob_codigo == codigo, R.numero_b == numero))
+    if repetido:
+        raise ErrorEdicion(f"Ya existe un cierre {codigo} B{numero}.")
+    if numero != propuesto and not datos.confirmo_no_consecutivo:
+        raise ErrorEdicion(MSG_NO_CONSECUTIVO.format(numero=numero, propuesto=propuesto))
+    try:
+        valor = referencias.formar(codigo, numero, periodo, sufijo)
+    except referencias.ErrorReferencia as error:
+        raise ErrorEdicion(str(error)) from error
+    if db.scalar(select(func.count()).where(R.valor == valor)):
+        raise ErrorEdicion(f"La referencia {valor} ya existe.")
+    return numero, valor
+
+
+def crear_cierre(
+    db: Session,
+    usuario: Usuario,
+    cliente: Cliente | None,
+    datos: DatosCierre,
+    codigo: str,
+    periodo: str,
+    numero: int,
+    valor: str,
+    sufijo: str | None,
+    nota: str | None,
+) -> CatReferenciaAdicional:
+    """Da de alta el cierre abierto y audita CIERRE_CREAR (sin commit)."""
+    cierre = R(
+        valor=valor,
+        periodo=periodo,
+        lob_codigo=codigo,
+        numero_b=numero,
+        es_extraordinario=datos.extraordinario,
+        sufijo_extraordinario=sufijo,
+        estado="abierto",
+        origen="cierre",
+        nota=nota,
+        creado_por_id=usuario.id,
+    )
+    db.add(cierre)
+    db.flush()
+    _auditar(
+        db,
+        "CIERRE_CREAR",
+        usuario,
+        cliente,
+        entidad="cierre",
+        entidad_id=cierre.id,
+        despues={
+            "referencia": valor,
+            "periodo": periodo,
+            "linea": codigo,
+            "numero_b": numero,
+            "sufijo": sufijo,
+        },
+        detalle=nota,
+    )
+    return cierre
+
+
 def crear_y_asignar(
     db: Session,
     usuario: Usuario,
@@ -619,57 +687,13 @@ def crear_y_asignar(
     sufijo = sufijo_de(datos)
     with _Bloqueo(db, codigo, usuario):
         try:
-            propuesto = proponer_numero(db, codigo)
-            numero = datos.numero_b if datos.numero_b is not None else propuesto
-            if numero < 1:
-                raise ErrorEdicion("El número B debe ser un entero positivo.")
-            repetido = db.scalar(
-                select(func.count()).where(R.lob_codigo == codigo, R.numero_b == numero)
-            )
-            if repetido:
-                raise ErrorEdicion(f"Ya existe un cierre {codigo} B{numero}.")
-            if numero != propuesto and not datos.confirmo_no_consecutivo:
-                raise ErrorEdicion(MSG_NO_CONSECUTIVO.format(numero=numero, propuesto=propuesto))
-            try:
-                valor = referencias.formar(codigo, numero, periodo, sufijo)
-            except referencias.ErrorReferencia as error:
-                raise ErrorEdicion(str(error)) from error
-            if db.scalar(select(func.count()).where(R.valor == valor)):
-                raise ErrorEdicion(f"La referencia {valor} ya existe.")
+            numero, valor = preparar_referencia(db, datos, codigo, periodo, sufijo)
             ids = ids_de_seleccion(db, filtro, seleccion)
             _validar_lote(db, ids, codigo)
             totales = totales_de_ids(db, ids)
             _comparar(esperado, totales)
-
-            cierre = R(
-                valor=valor,
-                periodo=periodo,
-                lob_codigo=codigo,
-                numero_b=numero,
-                es_extraordinario=datos.extraordinario,
-                sufijo_extraordinario=sufijo,
-                estado="abierto",
-                origen="cierre",
-                nota=nota,
-                creado_por_id=usuario.id,
-            )
-            db.add(cierre)
-            db.flush()
-            _auditar(
-                db,
-                "CIERRE_CREAR",
-                usuario,
-                cliente,
-                entidad="cierre",
-                entidad_id=cierre.id,
-                despues={
-                    "referencia": valor,
-                    "periodo": periodo,
-                    "linea": codigo,
-                    "numero_b": numero,
-                    "sufijo": sufijo,
-                },
-                detalle=nota,
+            cierre = crear_cierre(
+                db, usuario, cliente, datos, codigo, periodo, numero, valor, sufijo, nota
             )
             _asignar(db, usuario, cliente, cierre, ids, totales, nota)
             _confirmar_transaccion(db)

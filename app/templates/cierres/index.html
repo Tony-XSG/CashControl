@@ -2,6 +2,7 @@
 {% block titulo %}Cierre de bancos{% endblock %}
 {% block contenido %}
 <h1>Cierre de bancos</h1>
+{% if es_admin %}<div class="acciones"><a href="/cierres/asignar" role="button" class="secondary">Asignar por línea</a> <a href="/cierres/conciliar" role="button" class="secondary">Conciliar lista de montos</a></div>{% endif %}
 <form method="get" action="/cierres" class="filtros" role="search">
   <div class="grid-filtros">
     <label>Periodo

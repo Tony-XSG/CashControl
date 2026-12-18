@@ -24,6 +24,12 @@ Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 - Se guardan quién y cuándo identificó la LoB (`lob_asignado_*`) y asignó la referencia (`ref_asignada_*`).
 - Pruebas: `tests/integration/test_referencia_permisos.py` con P26, P27, P32 y P33.
 
+### Ajuste: Conciliar lista de montos
+- Nueva pantalla `/cierres/conciliar` (solo administrador de bancos): se pega la lista de Post Date y Amount (ID opcional), se busca cada renglón en todas las líneas y años y se decide por renglón asignar, pasar a la LoB de la línea del cierre y asignar, o no incluir. Una sola Additional Reference para toda la lista (cierre nuevo o abierto), con contraseña, bloqueo, V6 y V10.
+- `app/services/conciliacion_service.py`, `app/exporters/excel_conciliacion.py` (resultado por renglón en Excel, auditado como EXPORTAR_CIERRE) y `app/static/js/conciliar.js` (totales en vivo).
+- `cierres_service`: la creación del cierre se separa en `preparar_referencia` y `crear_cierre` para usarla en los dos flujos.
+- Pruebas: `tests/integration/test_conciliacion.py`.
+
 ### CR-3 y CR-4: Cierre de bancos (entregados juntos)
 - `app/services/cierres_service.py`: proponer el número B, crear el cierre y asignar en lote, agregar a un cierre abierto, quitar, cerrar y reabrir, con V1 a V13, bloqueo `cierre:<código>`, revalidación dentro de la transacción y comparación con lo revisado (V10). UPDATE por listas de id en lotes de 500.
 - Auditoría CIERRE_CREAR, CIERRE_ASIGNAR, CIERRE_QUITAR, CIERRE_CERRAR, CIERRE_REABRIR y EXPORTAR_CIERRE: una fila resumen y una por movimiento, visibles en cada Historial.

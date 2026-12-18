@@ -19,14 +19,20 @@ from starlette.responses import Response
 
 from app import reloj
 from app.config import obtener_configuracion
-from app.exporters import excel_cierre
+from app.exporters import excel_cierre, excel_conciliacion
 from app.importers import excel_lector
 from app.models.catalogos import CatReferenciaAdicional
 from app.models.usuarios import Usuario
 from app.plantillas import render
 from app.security.entradas import tiene_caracteres_control
 from app.security.permisos import Contexto, Db, requiere_permiso
-from app.services import auditoria_service, auth_service, cierres_service, referencias
+from app.services import (
+    auditoria_service,
+    auth_service,
+    cierres_service,
+    conciliacion_service,
+    referencias,
+)
 from app.services.cierres_service import (
     DatosCierre,
     Esperado,
@@ -369,6 +375,195 @@ def propuesta(request: Request, ctx: Administrador, db: Db) -> Response:
         request,
         "cierres/_propuesta.html",
         {"referencia": valor, "propuesto": propuesto, "mensaje_referencia": mensaje, "d": datos},
+    )
+
+
+# --- Conciliar lista de montos (ajuste del 2026-12-18) -------------------------------------
+
+MAX_TEXTO_LISTA = 200_000
+
+
+def _lista(d: QueryParams | FormData) -> str:
+    valor = d.get("lista")
+    return valor[:MAX_TEXTO_LISTA] if isinstance(valor, str) else ""
+
+
+def _decisiones(form: FormData) -> dict[int, str]:
+    """Campos d<renglón> con «a:<id>», «p:<id>:<LoB>» o «x»."""
+    decisiones: dict[int, str] = {}
+    for clave, valor in form.multi_items():
+        if clave.startswith("d") and clave[1:].isdigit() and isinstance(valor, str):
+            decisiones[int(clave[1:])] = valor[:40]
+    return decisiones
+
+
+def _pantalla_conciliar(
+    request: Request,
+    db: Session,
+    d: QueryParams | FormData,
+    *,
+    buscar: bool = False,
+    decisiones: dict[int, str] | None = None,
+    errores: list[str] | None = None,
+    status_code: int = 200,
+) -> Response:
+    cierre = _cierre_existente(db, d)
+    datos_cierre = _datos_cierre(d)
+    if cierre is not None:
+        datos_cierre.codigo = cierre.lob_codigo or ""
+        datos_cierre.periodo = cierre.periodo or datos_cierre.periodo
+    codigos = cierres_service.codigos(db)
+    lista = _lista(d)
+    contexto: dict[str, Any] = {
+        "d": datos_cierre,
+        "cierre": cierre,
+        "codigos": codigos,
+        "periodo_maximo": cierres_service.periodo_actual(),
+        "lista": lista,
+        "errores": list(errores or []),
+        "filas": None,
+        "max_renglones": conciliacion_service.MAX_RENGLONES,
+    }
+    if datos_cierre.codigo in codigos:
+        valor, propuesto, mensaje = cierres_service.referencia_propuesta(db, datos_cierre)
+        contexto.update(
+            {
+                "referencia": cierre.valor if cierre else valor,
+                "propuesto": propuesto,
+                "mensaje_referencia": mensaje,
+                "abiertos": cierres_service.cierres_abiertos(db, datos_cierre.codigo),
+            }
+        )
+        if buscar and lista.strip():
+            try:
+                renglones = conciliacion_service.leer_lista(lista)
+            except ErrorEdicion as error:
+                contexto["errores"] += error.errores
+            else:
+                filas = conciliacion_service.buscar(db, renglones, datos_cierre.codigo)
+                contexto.update(
+                    {
+                        "filas": filas,
+                        "conteo": conciliacion_service.conteo_estados(filas),
+                        "elegidas": {
+                            f.renglon.numero: conciliacion_service.elegida(f, decisiones)
+                            for f in filas
+                        },
+                        "totales": conciliacion_service.totales_elegidos(filas, decisiones),
+                    }
+                )
+    elif buscar:
+        contexto["errores"].append(cierres_service.MSG_SIN_CODIGO)
+    return render(request, "cierres/conciliar.html", contexto, status_code=status_code)
+
+
+@router.get("/conciliar")
+def conciliar(request: Request, ctx: Administrador, db: Db) -> Response:
+    """Conciliar lista de montos: pegar Post Date y Amount, buscar y asignar una referencia."""
+    _exigir_admin(ctx)
+    return _pantalla_conciliar(request, db, request.query_params)
+
+
+@router.post("/conciliar")
+async def conciliar_buscar(request: Request, ctx: Administrador, db: Db) -> Response:
+    """Busca cada renglón de la lista (no guarda nada)."""
+    _exigir_admin(ctx)
+    form = await request.form()
+    return _pantalla_conciliar(request, db, form, buscar=True)
+
+
+@router.post("/conciliar/confirmar")
+async def conciliar_confirmar(request: Request, ctx: Administrador, db: Db) -> Response:
+    """Pasa a la línea lo que se eligió, crea el cierre (o usa el abierto) y asigna."""
+    _exigir_admin(ctx)
+    form = await request.form()
+    cierre = _cierre_existente(db, form)
+    decisiones = _decisiones(form)
+    esperado = Esperado(_entero(form, "esperado_cantidad") or 0, _monto_entero(form))
+    cliente = auth_service.cliente_de(request)
+    try:
+        if not _si(form, "revise"):
+            raise ErrorEdicion("Marca «Revisé la lista» para continuar.")
+        password = form.get("mi_password")
+        r = conciliacion_service.conciliar(
+            db,
+            ctx.usuario,
+            _datos_cierre(form),
+            cierre.id if cierre is not None else None,
+            _lista(form),
+            decisiones,
+            esperado,
+            password if isinstance(password, str) else "",
+            cliente,
+        )
+    except ErrorEdicion as error:
+        db.rollback()
+        return _pantalla_conciliar(
+            request,
+            db,
+            form,
+            buscar=True,
+            decisiones=decisiones,
+            errores=error.errores,
+            status_code=400,
+        )
+    return render(
+        request,
+        "cierres/resultado.html",
+        {
+            "resultado": r.resultado,
+            "agregado": cierre is not None,
+            "conciliacion": r,
+            "lista": _lista(form),
+            "puede_exportar": ctx.puede("registros.exportar"),
+        },
+    )
+
+
+@router.post("/conciliar/exportar")
+async def conciliar_exportar(request: Request, ctx: Administrador, db: Db) -> Response:
+    """Excel con el estado de cada renglón, para responder a quien mandó la lista."""
+    _exigir_admin(ctx)
+    if not ctx.puede("registros.exportar"):
+        raise HTTPException(status_code=403, detail="No tienes permiso para esta acción.")
+    form = await request.form()
+    codigo = _texto(form, "codigo", 30)
+    cierre = _cierre_existente(db, form)
+    if cierre is not None and cierre.lob_codigo:
+        codigo = cierre.lob_codigo
+    try:
+        codigo = cierres_service.exigir_codigo(db, codigo)
+        filas = conciliacion_service.buscar(
+            db, conciliacion_service.leer_lista(_lista(form)), codigo
+        )
+    except ErrorEdicion as error:
+        return _pantalla_conciliar(request, db, form, errores=error.errores, status_code=400)
+    ruta = excel_lector.directorio_temporal() / f"{secrets.token_hex(16)}.xlsx"
+    try:
+        excel_conciliacion.exportar(ruta, filas)
+        os.chmod(ruta, 0o600)
+        cliente = auth_service.cliente_de(request)
+        auditoria_service.registrar(
+            db,
+            "EXPORTAR_CIERRE",
+            usuario=ctx.usuario,
+            detalle=f"Conciliación de lista, línea {codigo}: "
+            + conciliacion_service.texto_resumen(filas),
+            ip=cliente.ip,
+            user_agent=cliente.user_agent,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        excel_lector.borrar_temporal(ruta)
+        raise
+    zona = ZoneInfo(obtener_configuracion().APP_TIMEZONE)
+    marca = reloj.ahora().astimezone(zona).strftime("%Y%m%d_%H%M%S")
+    return FileResponse(
+        ruta,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename=f"conciliacion_{marca}.xlsx",
+        background=BackgroundTask(excel_lector.borrar_temporal, ruta),
     )
 
 

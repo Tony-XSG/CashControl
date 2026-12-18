@@ -25,7 +25,8 @@
 {% if es_admin %}
 <div class="acciones">
 {% if cierre.estado == "abierto" %}
-  {% if cierre.origen == "cierre" %}<a href="/cierres/asignar?cierre_id={{ cierre.id }}" role="button" class="secondary">Agregar montos</a>{% endif %}
+  {% if cierre.origen == "cierre" %}<a href="/cierres/asignar?cierre_id={{ cierre.id }}" role="button" class="secondary">Agregar montos</a>
+  <a href="/cierres/conciliar?cierre_id={{ cierre.id }}" role="button" class="secondary outline">Conciliar lista de montos</a>{% endif %}
   <details class="edicion">
     <summary>Cerrar bordero</summary>
     <form method="post" action="/cierres/{{ cierre.id }}/cerrar">

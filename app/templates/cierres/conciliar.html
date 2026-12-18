@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block titulo %}Conciliar lista de montos{% endblock %}
+{% block contenido %}
+<p><a href="/cierres">← Cierre de bancos</a></p>
+<h1>{% if cierre %}Conciliar lista para {{ cierre.valor }}{% else %}Conciliar lista de montos{% endif %}</h1>
+<p>Pega la lista que te mandaron (Post Date y Amount; el ID es opcional). Cada renglón se busca en todos los registros, de cualquier línea y año. A todos los que elijas se les pone la misma Additional Reference, la del cierre.</p>
+{% if errores %}<div class="aviso-error" role="alert"><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="/cierres/conciliar" class="conciliar" id="conciliar">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+  <section>
+    <h2>1. Cierre</h2>
+    {% if cierre %}
+    <input type="hidden" name="cierre_id" value="{{ cierre.id }}">
+    <input type="hidden" name="codigo" value="{{ d.codigo }}">
+    <input type="hidden" name="periodo" value="{{ d.periodo }}">
+    <p>Cierre abierto <strong>{{ cierre.valor }}</strong> · línea {{ cierre.lob_codigo }} · periodo {{ cierre.periodo }}. <a href="/cierres/conciliar?codigo={{ cierre.lob_codigo | urlencode }}">Crear un cierre nuevo en su lugar</a></p>
+    {% else %}
+    <div class="grid-filtros" hx-get="/cierres/asignar/propuesta" hx-trigger="change, keyup delay:400ms" hx-target="#propuesta" hx-include="this">
+      <label>Línea (código de cierre)
+        <select name="codigo" required>
+          <option value="">Elige una línea</option>
+          {% for c in codigos %}<option{% if d.codigo == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Periodo (mes en que se concilia) <input type="month" name="periodo" required max="{{ periodo_maximo }}" value="{{ d.periodo }}"></label>
+      <label>Número B <input type="number" name="numero_b" min="1" inputmode="numeric" placeholder="{{ propuesto or '' }}" value="{{ d.numero_b or '' }}"></label>
+      <label><input type="checkbox" name="confirmo_no_consecutivo" value="1"{% if d.confirmo_no_consecutivo %} checked{% endif %}> Confirmo que el número no es el consecutivo</label>
+      <label><input type="checkbox" name="extraordinario" value="1"{% if d.extraordinario %} checked{% endif %}> Extraordinario</label>
+      <label>Sufijo extraordinario <input name="sufijo" maxlength="60" list="sufijos" placeholder="EXT" value="{{ d.sufijo or '' }}"></label>
+      <datalist id="sufijos"><option value="EXT"><option value="EXT - 1"><option value="EXT - 2"><option value="EXT - 3"></datalist>
+    </div>
+    <div id="propuesta">{% include "cierres/_propuesta.html" %}</div>
+    {% if abiertos %}
+    <p>O agrega a un cierre abierto de esta línea:
+      {% for a in abiertos %}<a href="/cierres/conciliar?cierre_id={{ a.id }}">{{ a.valor }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+    {% endif %}
+    <label>Nota (opcional) <input name="nota" maxlength="300" value="{{ d.nota or '' }}"></label>
+  </section>
+
+  <section>
+    <h2>2. Lista</h2>
+    <label>Copia las columnas desde Excel y pégalas aquí (hasta {{ max_renglones }} renglones)
+      <textarea name="lista" rows="8" spellcheck="false" placeholder="Post Date&#9;Amount&#10;17/07/2026&#9;5,789.26&#10;12/05/2026&#9;55,845.24">{{ lista }}</textarea>
+    </label>
+    <small>Fechas en dd/mm/aaaa. Columnas separadas por tabulador (lo normal al copiar de Excel), «|» o «;». Si agregas una tercera columna ID (como aparece en Registros), se busca por ese ID.</small>
+    <div class="acciones">
+      <button type="submit" formnovalidate class="secondary">Buscar</button>
+      {% if filas is not none %}<button type="submit" formnovalidate formaction="/cierres/conciliar/exportar" class="secondary outline">Descargar resultado en Excel</button>{% endif %}
+    </div>
+  </section>
+
+  {% if filas is not none %}
+  <section>
+    <h2>3. Resultado</h2>
+    <p>{% for texto, n in conteo %}{{ texto }}: <strong>{{ n }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    <p><small>Los «Encontrado» ya vienen elegidos. En «Varias coincidencias» elige cuál es. En «Encontrado en otra línea o sin LoB» decide si lo pasas a la LoB de {{ d.codigo }} o no lo incluyes.</small></p>
+    <dl class="contador-fijo barra-totales" aria-live="polite">
+      <dt>A asignar</dt><dd class="numero" data-cifra="seleccionados">{{ totales.cantidad }}</dd>
+      <dt>Suma neta</dt><dd class="numero" data-cifra="neta">{{ totales.neta | monto }}</dd>
+      <dt>Positivos</dt><dd class="numero" data-cifra="positivos">{{ totales.positivos | monto }}</dd>
+      <dt>Negativos</dt><dd class="numero" data-cifra="negativos">{{ totales.negativos | monto }}</dd>
+    </dl>
+    <div class="tabla">
+    <table class="striped">
+      <thead><tr><th>Renglón</th><th>Post Date</th><th>Amount</th><th>Estado</th><th>Registros encontrados</th><th>Decisión</th></tr></thead>
+      <tbody>
+      {% for f in filas %}{% set r = f.renglon %}
+      <tr class="estado-{{ f.estado }}">
+        <td class="numero">{{ r.numero }}{% if r.movimiento_id %}<br><small>ID {{ r.movimiento_id }}{% if r.orden %}.{{ r.orden }}{% endif %}</small>{% endif %}</td>
+        <td>{{ r.post_date.strftime("%d/%m/%Y") if r.post_date else "" }}</td>
+        <td class="numero">{{ r.monto | monto if r.monto is not none else "" }}</td>
+        <td>{{ f.texto_estado }}{% if f.detalle %}<br><small>{{ f.detalle }}</small>{% endif %}{% if f.estado == "invalido" %}<br><small>{{ r.texto }}</small>{% endif %}</td>
+        <td>
+          {% for o in f.opciones %}<div><a href="/registros/{{ o.asignacion_id }}" target="_blank" rel="noopener">ID {{ o.id_visible }}</a> · {{ o.lob or "sin LoB" }}{% if o.account is not none %} · Account {{ o.account }}{% endif %}{% if o.reference %} · {{ o.reference }}{% endif %}{% if o.insured %} · {{ o.insured }}{% endif %}</div>{% endfor %}
+          {% if f.opciones %}{% for o in f.ocupadas %}<div><small>ID {{ o.id_visible }}: {{ o.referencia or "sin comprobante" }}</small></div>{% endfor %}{% endif %}
+        </td>
+        <td>
+          {% if f.decisiones %}
+          <select name="d{{ r.numero }}" class="decision-conciliar" aria-label="Decisión del renglón {{ r.numero }}">
+            {% for valor, texto in f.decisiones %}<option value="{{ valor }}" data-monto="{{ f.monto_de(valor) }}"{% if elegidas[r.numero] == valor %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+          </select>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="confirmar">
+    <h2>4. Confirmar</h2>
+    <p>Referencia: <strong>{{ referencia or mensaje_referencia }}</strong></p>
+    <input type="hidden" name="esperado_cantidad" value="{{ totales.cantidad }}" data-esperado="cantidad">
+    <input type="hidden" name="esperado_neta" value="{{ totales.neta }}" data-esperado="neta">
+    <label><input type="checkbox" name="revise" value="1" required> Revisé la lista</label>
+    <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+    <button type="submit" formaction="/cierres/conciliar/confirmar">{% if cierre %}Agregar al cierre{% else %}Crear cierre y asignar{% endif %}</button>
+  </section>
+  {% endif %}
+</form>
+{% endblock %}
