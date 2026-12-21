@@ -10,7 +10,7 @@ from app.models.catalogos import CatLob, CatReferenciaAdicional
 from app.models.comentarios import Comentario
 from app.models.movimientos import VALORES_PRIMA, Asignacion, Movimiento
 from app.models.usuarios import Usuario
-from app.services import auditoria_service, referencia_service
+from app.services import auditoria_service, prima_service, referencia_service
 from app.services.auth_service import Cliente
 from app.services.normalizacion import formatear_monto, leer_monto_captura, texto_decimal
 from app.services.validacion import (
@@ -236,10 +236,13 @@ def guardar_separacion(
     puede_referencia: bool = False,
     password: str = "",
     texto_motivo: str | None = None,
+    puede_aprobar_prima: bool = True,
 ) -> list[Asignacion]:
     """Guarda la separación de forma atómica (no hace commit). Devuelve las partes en orden.
 
     puede_referencia indica si el usuario tiene referencia_adicional.editar (R1 y R4).
+    Sin puede_aprobar_prima, los cambios de Prima que requieren aprobación quedan como
+    solicitudes y la parte conserva su valor (una parte nueva queda vacía).
     """
     movimiento = db.get(Movimiento, movimiento_id)
     if movimiento is None:
@@ -283,6 +286,9 @@ def guardar_separacion(
             .values(asignacion_id=mover_comentarios_a_asignacion_id)
         )
         movidos += con_comentarios
+    prima_service.cancelar_de(
+        db, [q.id for q in quitadas], usuario, "La parte se quitó al separar", cliente
+    )
     for quitada in quitadas:
         db.delete(quitada)
     db.flush()
@@ -292,6 +298,7 @@ def guardar_separacion(
         asignacion.orden = -(i + 1)
     db.flush()
     resultado: list[Asignacion] = []
+    pedidas: list[tuple[Asignacion, str | None]] = []
     for orden, v in enumerate(validas, start=1):
         e = v.entrada
         asignacion = actuales[e.id] if e.id is not None else Asignacion(movimiento_id=movimiento.id)
@@ -299,7 +306,16 @@ def guardar_separacion(
         if e.id is None or asignacion.lob_id != e.lob_id:
             asignacion.lob_id = e.lob_id
             referencia_service.marcar_lob_asignada(asignacion, usuario)
-        asignacion.es_prima = e.es_prima
+        anterior = asignacion.es_prima if e.id is not None else None
+        if not puede_aprobar_prima and prima_service.requiere_aprobacion(anterior, e.es_prima):
+            asignacion.es_prima = anterior
+            pedidas.append((asignacion, e.es_prima))
+        else:
+            if e.id is not None and anterior != e.es_prima:
+                prima_service.cancelar_de(
+                    db, [e.id], usuario, "Prima se cambió directamente", cliente
+                )
+            asignacion.es_prima = e.es_prima
         if asignacion.referencia_adicional_id != e.referencia_adicional_id:
             referencia_service.marcar_ref_asignada(asignacion, usuario)
         asignacion.referencia_adicional_id = e.referencia_adicional_id
@@ -313,6 +329,8 @@ def guardar_separacion(
         resultado.append(asignacion)
     movimiento.actualizado_por_id = usuario.id
     db.flush()
+    for asignacion, nuevo in pedidas:
+        prima_service.solicitar(db, asignacion, nuevo, usuario, cliente)
 
     detalle = f"{len(antes)} a {len(resultado)} partes"
     if movidos:

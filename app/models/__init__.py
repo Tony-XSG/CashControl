@@ -14,7 +14,7 @@ from app.models.catalogos import (
     CatStopper,
 )
 from app.models.comentarios import Comentario
-from app.models.movimientos import Asignacion, Movimiento
+from app.models.movimientos import Asignacion, Movimiento, SolicitudPrima
 from app.models.usuarios import Bloqueo, Permiso, Rol, Sesion, Usuario, rol_permisos
 
 __all__ = [
@@ -37,6 +37,7 @@ __all__ = [
     "Permiso",
     "Rol",
     "Sesion",
+    "SolicitudPrima",
     "Usuario",
     "rol_permisos",
 ]

@@ -37,7 +37,7 @@
   <h3>Asignación</h3>
   <dl class="datos">
     <dt>LoB</dt><dd>{{ fila.lob or "" }}</dd>
-    <dt>Prima</dt><dd>{{ a.es_prima or "" }}</dd>
+    <dt>Prima</dt><dd>{{ a.es_prima or "" }}{% set sp = prima_pendientes.get(a.id) %}{% if sp %} <span class="pendiente-prima">Cambio a «{{ sp.valor_nuevo or "(vacío)" }}» pendiente de aprobación</span>{% endif %}</dd>
     <dt>Additional Reference</dt><dd>{% if not ctx.puede("referencia_adicional.editar") %}<span class="candado" title="Solo lectura: solo el administrador de bancos la modifica" aria-label="Solo lectura">🔒</span> {% endif %}{{ fila.referencia_adicional or "" }}{% if a.sin_comprobante %} Sin comprobante{% endif %}</dd>
     <dt>Policy Number</dt><dd>{{ a.policy_number or "" }}</dd>
     <dt>Insured</dt><dd>{{ a.insured or "" }}</dd>
@@ -75,6 +75,7 @@
         <select name="lob_id"><option value="">(sin LoB)</option>
         {% for l in lobs %}<option value="{{ l.id }}"{% if l.id | string == lob_sel %} selected{% endif %}>{{ l.valor }}{% if not l.activo %} (inactivo){% endif %}</option>{% endfor %}
         </select></label>
+      {% if not ctx.puede("prima.aprobar") %}<p class="nota">Quitar Prima o marcar «No Prima» queda pendiente hasta que el administrador de bancos lo aprueba; mientras tanto el registro no cambia.</p>{% endif %}
       <label>Prima
         <select name="es_prima"><option value="">(vacío)</option>
         {% for op in ("Prima", "No Prima") %}<option{% if op == prima_sel %} selected{% endif %}>{{ op }}</option>{% endfor %}

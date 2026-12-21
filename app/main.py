@@ -25,6 +25,7 @@ from app.routers import (
     cuenta,
     edicion,
     registros,
+    solicitudes_prima,
     tablero,
     usuarios,
 )
@@ -142,6 +143,7 @@ def crear_aplicacion() -> FastAPI:
         cargas,
         catalogos,
         cierres,
+        solicitudes_prima,
         cuenta,
         usuarios,
         auditoria,

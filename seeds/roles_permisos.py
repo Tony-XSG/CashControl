@@ -57,6 +57,11 @@ PERMISOS: dict[str, tuple[str, frozenset[str]]] = {
         "Crear, asignar, quitar, cerrar y reabrir cierres de bancos",
         frozenset({ADMIN}),
     ),
+    # Ajuste 2026-12-20: el analista solo solicita el cambio de Prima; el administrador aprueba.
+    "prima.aprobar": (
+        "Cambiar Prima directamente y aprobar o rechazar solicitudes de cambio de Prima",
+        frozenset({ADMIN}),
+    ),
     "cuenta.propia": (
         "Cambiar su contraseña y ver sus sesiones",
         frozenset({ADMIN, ANALISTA, LECTURA}),

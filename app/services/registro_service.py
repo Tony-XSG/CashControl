@@ -12,7 +12,7 @@ from app import reloj
 from app.models.catalogos import CatLob, CatReferenciaAdicional
 from app.models.movimientos import VALORES_PRIMA, Asignacion, Movimiento
 from app.models.usuarios import Usuario
-from app.services import auditoria_service, referencia_service
+from app.services import auditoria_service, prima_service, referencia_service
 from app.services.auth_service import Cliente
 from app.services.normalizacion import leer_monto_captura, texto_decimal
 from app.services.validacion import (
@@ -92,8 +92,13 @@ def editar_clasificacion(
     datos: DatosClasificacion,
     usuario: Usuario,
     cliente: Cliente | None = None,
+    puede_aprobar_prima: bool = True,
 ) -> Asignacion:
-    """LoB, Prima, póliza y asegurado (ASIG_EDITAR)."""
+    """LoB, Prima, póliza y asegurado (ASIG_EDITAR).
+
+    Sin prima.aprobar, un cambio de Prima que requiere aprobación no se aplica: queda una
+    solicitud pendiente (PRIMA_SOLICITADA) y el resto de los campos sí se guarda.
+    """
     asignacion = db.get(Asignacion, asignacion_id)
     if asignacion is None:
         raise ErrorEdicion("El registro no existe")
@@ -123,29 +128,39 @@ def editar_clasificacion(
     if errores:
         raise ErrorEdicion(errores)
     antes = _foto_asignacion(db, asignacion)
+    pedir_prima = not puede_aprobar_prima and prima_service.requiere_aprobacion(
+        asignacion.es_prima, datos.es_prima
+    )
     if datos.lob_id != asignacion.lob_id:
         asignacion.lob_id = datos.lob_id
         referencia_service.marcar_lob_asignada(asignacion, usuario)
-    asignacion.es_prima = datos.es_prima
+    if not pedir_prima and datos.es_prima != asignacion.es_prima:
+        prima_service.cancelar_de(
+            db, [asignacion.id], usuario, "Prima se cambió directamente", cliente
+        )
+        asignacion.es_prima = datos.es_prima
     asignacion.policy_number = policy
     asignacion.insured = insured
     viejo, nuevo = diferencias(antes, _foto_asignacion(db, asignacion))
-    if not nuevo:
+    if not nuevo and not pedir_prima:
         raise ErrorEdicion(MSG_SIN_CAMBIOS)
-    asignacion.actualizado_por_id = usuario.id
-    db.flush()
-    _auditar(
-        db,
-        "ASIG_EDITAR",
-        usuario,
-        "asignacion",
-        asignacion.id,
-        movimiento.id,
-        viejo,
-        nuevo,
-        None,
-        cliente,
-    )
+    if nuevo:
+        asignacion.actualizado_por_id = usuario.id
+        db.flush()
+        _auditar(
+            db,
+            "ASIG_EDITAR",
+            usuario,
+            "asignacion",
+            asignacion.id,
+            movimiento.id,
+            viejo,
+            nuevo,
+            None,
+            cliente,
+        )
+    if pedir_prima:
+        prima_service.solicitar(db, asignacion, datos.es_prima, usuario, cliente)
     return asignacion
 
 

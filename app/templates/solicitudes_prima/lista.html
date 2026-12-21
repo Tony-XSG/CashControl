@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Cambios de Prima por aprobar{% endblock %}
+{% block contenido %}
+<h1>Cambios de Prima por aprobar</h1>
+<p>El analista pidió estos cambios. Prima no cambia en el registro hasta que apruebas la solicitud; si la rechazas, se queda como está.</p>
+{% if mensaje %}<p class="aviso-ok" role="status">{{ mensaje }}</p>{% endif %}
+{% for e in errores %}<p class="aviso-error" role="alert">{{ e }}</p>{% endfor %}
+{% if filas %}
+<form method="post" action="/solicitudes-prima/resolver">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="tabla tabla-ajustada">
+  <table>
+    <thead><tr><th scope="col">Marcar</th><th scope="col">ID</th><th scope="col">Post Date</th><th scope="col">Reference</th><th scope="col">LoB</th><th scope="col">Insured</th><th scope="col" class="numero">Amount</th><th scope="col">Prima actual</th><th scope="col">Prima solicitada</th><th scope="col">Pidió</th><th scope="col">Fecha de solicitud</th></tr></thead>
+    <tbody>
+    {% for f in filas %}{% set s = f.solicitud %}
+    <tr>
+      <td><input type="checkbox" name="solicitud_id" value="{{ s.id }}" aria-label="Marcar la solicitud {{ s.id }}"></td>
+      <td>{% if f.asignacion_id %}<a href="/registros/{{ f.asignacion_id }}">{{ f.movimiento_id }}{% if f.orden and f.orden > 1 %}<small>.{{ f.orden }}</small>{% endif %}</a>{% else %}{{ f.movimiento_id }}{% endif %}</td>
+      <td>{{ f.post_date.isoformat() }}</td>
+      <td>{{ f.reference or "" }}</td>
+      <td>{{ f.lob or "" }}</td>
+      <td>{{ f.insured or "" }}</td>
+      <td class="numero">{{ f.monto | monto if f.monto is not none else "" }}</td>
+      <td>{{ s.valor_anterior or "(vacío)" }}</td>
+      <td><strong>{{ s.valor_nuevo or "(vacío)" }}</strong></td>
+      <td>{{ f.solicitante }}</td>
+      <td>{{ s.creado_en | hora_local }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <label>Nota para rechazar (opcional, hasta 300 caracteres) <input name="nota" maxlength="300"></label>
+  <div class="grid">
+    <button type="submit" name="accion" value="aprobar">Aprobar las marcadas</button>
+    <button type="submit" name="accion" value="rechazar" class="secondary">Rechazar las marcadas</button>
+  </div>
+</form>
+{% else %}
+<p>No hay cambios de Prima pendientes.</p>
+{% endif %}
+{% endblock %}

@@ -33,6 +33,7 @@ from app.services import (
     comentarios_service,
     confirmacion_service,
     movimientos_service,
+    prima_service,
     referencia_service,
     referencias,
     registro_service,
@@ -344,6 +345,7 @@ def mostrar_panel(
         "errores": errores or [],
         "v": valores or {},
         "con_anulados": con_anulados,
+        "prima_pendientes": prima_service.pendientes_de(db, [a.id for a in partes]),
         "campos_banco": registro_service.CAMPOS_TEXTO_BANCO,
         "historial": movimientos_service.historial(db, fila.movimiento)
         if pestana == "historial"

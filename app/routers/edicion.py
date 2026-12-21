@@ -20,6 +20,7 @@ from app.services import (
     auth_service,
     comentarios_service,
     confirmacion_service,
+    prima_service,
     referencia_service,
     registro_service,
     separacion_service,
@@ -122,6 +123,7 @@ def _ejecutar(
     pestana: str,
     accion: Callable[[], int | None],
     valores: dict[str, Any] | None = None,
+    mensaje: Callable[[], str] | None = None,
 ) -> Response:
     """Ejecuta la acción en una transacción y responde.
 
@@ -161,8 +163,21 @@ def _ejecutar(
             status_code=codigo,
         )
     if request.headers.get("HX-Request"):
-        return mostrar_panel(request, ctx, db, destino, pestana, mensaje="Cambios guardados.")
+        texto = mensaje() if mensaje else "Cambios guardados."
+        return mostrar_panel(request, ctx, db, destino, pestana, mensaje=texto)
     return RedirectResponse(f"/registros/{destino}?pestana={pestana}&guardado=1", status_code=303)
+
+
+def _mensaje_prima(db: Session, movimiento_id: int) -> Callable[[], str]:
+    """Mensaje de éxito: avisa si la acción dejó un cambio de Prima pendiente de aprobación."""
+    desde = prima_service.ultimo_id(db)
+
+    def mensaje() -> str:
+        if prima_service.hay_nuevas(db, movimiento_id, desde):
+            return f"Cambios guardados. {prima_service.MSG_ENVIADA}"
+        return "Cambios guardados."
+
+    return mensaje
 
 
 # --- Clasificación y Por confirmar --------------------------------------------------------
@@ -183,11 +198,23 @@ async def clasificar(asignacion_id: int, request: Request, ctx: Clasificador, db
             insured=_texto(form, "insured"),
         )
         registro_service.editar_clasificacion(
-            db, asignacion_id, datos, ctx.usuario, auth_service.cliente_de(request)
+            db,
+            asignacion_id,
+            datos,
+            ctx.usuario,
+            auth_service.cliente_de(request),
+            puede_aprobar_prima=ctx.puede(prima_service.PERMISO),
         )
 
     return _ejecutar(
-        request, ctx, db, asignacion_id, "detalle", accion, {"clasificacion": dict(form)}
+        request,
+        ctx,
+        db,
+        asignacion_id,
+        "detalle",
+        accion,
+        {"clasificacion": dict(form)},
+        _mensaje_prima(db, asignacion.movimiento_id),
     )
 
 
@@ -279,12 +306,20 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
             puede_referencia=ctx.puede(referencia_service.PERMISO),
             password=_texto(form, "mi_password"),
             texto_motivo=_texto(form, "motivo"),
+            puede_aprobar_prima=ctx.puede(prima_service.PERMISO),
         )
         conservada = next((p for p in partes if p.id == asignacion_id), partes[0])
         return conservada.id
 
     return _ejecutar(
-        request, ctx, db, asignacion_id, "separacion", accion, _valores_separacion(form)
+        request,
+        ctx,
+        db,
+        asignacion_id,
+        "separacion",
+        accion,
+        _valores_separacion(form),
+        _mensaje_prima(db, movimiento_id),
     )
 
 

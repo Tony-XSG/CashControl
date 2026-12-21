@@ -23,7 +23,7 @@ def _config(url: str) -> Config:
 
 
 def test_upgrade_crea_todo_y_downgrade_lo_revierte(tmp_path: Path) -> None:
-    """upgrade head crea las 19 tablas iguales a los modelos; downgrade base las borra.
+    """upgrade head crea las 20 tablas iguales a los modelos; downgrade base las borra.
 
     Con --db=postgres corre sobre PostgreSQL (Alembic migra en PostgreSQL).
     """
@@ -42,7 +42,7 @@ def test_upgrade_crea_todo_y_downgrade_lo_revierte(tmp_path: Path) -> None:
     command.upgrade(config, "head")
     tablas = set(inspect(motor).get_table_names()) - {"alembic_version"}
     assert tablas == set(metadata.tables)
-    assert len(tablas) == 19
+    assert len(tablas) == 20
     with motor.connect() as conexion:
         diferencias = compare_metadata(MigrationContext.configure(conexion), metadata)
     assert diferencias == []

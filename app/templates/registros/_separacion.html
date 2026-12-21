@@ -40,6 +40,8 @@
     <dt>Suma actual</dt><dd class="numero" data-cifra="suma">{{ m.monto_original_centavos | monto }}</dd>
     <dt>Diferencia</dt><dd class="numero" data-cifra="diferencia">0.00</dd>
   </dl>
+  {% if not ctx.puede("prima.aprobar") %}<p class="nota">Quitar Prima o marcar «No Prima» en una parte queda pendiente hasta que el administrador de bancos lo aprueba; mientras tanto esa parte conserva su valor.</p>{% endif %}
+  {% for p in partes %}{% set sp = prima_pendientes.get(p.id) %}{% if sp %}<p class="pendiente-prima">Parte {{ loop.index }}: cambio de Prima a «{{ sp.valor_nuevo or "(vacío)" }}» pendiente de aprobación.</p>{% endif %}{% endfor %}
   <p class="nota">Con 2 o más partes, cada parte exige LoB e Insured. Montos con máximo dos decimales (1234.56 o 1,234.56), del mismo signo que el original y distintos de cero.</p>
   <div class="tabla">
   <table>

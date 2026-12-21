@@ -8,7 +8,7 @@ from starlette.responses import Response
 
 from app.plantillas import render
 from app.security.permisos import Contexto, Db, requiere_permiso
-from app.services import calculos, movimientos_service
+from app.services import calculos, movimientos_service, prima_service
 
 router = APIRouter()
 
@@ -24,6 +24,9 @@ def inicio(
         "tarjetas": movimientos_service.tarjetas(db, p),
         "total": total,
         "estados": estados,
+        "prima_por_aprobar": prima_service.contar_pendientes(db)
+        if ctx.puede(prima_service.PERMISO)
+        else None,
         "mi_actividad": movimientos_service.actividad_reciente(db, ctx.usuario.id),
         "actividad": movimientos_service.actividad_reciente(db),
     }

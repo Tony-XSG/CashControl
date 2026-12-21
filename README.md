@@ -263,6 +263,19 @@ el prefijo de sus Additional Reference; varias LoB pueden compartirlo. Se edita 
 (mayúsculas, hasta 30 caracteres, sin una palabra «B» seguida de número). Additional Reference es
 de solo lectura en Catálogos: sus valores nacen en Cierre de bancos o en la carga histórica.
 
+## Cambios de Prima con aprobación
+
+Quien no tiene el permiso `prima.aprobar` (el analista) puede **pedir** que un registro pase de
+Prima a No Prima (o quitar el valor). El cambio no existe hasta que el administrador de bancos lo
+aprueba: el registro conserva su valor y el panel muestra «Cambio a … pendiente de aprobación».
+Poner «Prima» en un registro vacío sigue siendo directo, porque es la clasificación diaria.
+
+El administrador ve las solicitudes en **Prima por aprobar** (también aparece un aviso en el
+Tablero), marca las que quiera y pulsa **Aprobar las marcadas** o **Rechazar las marcadas** (con
+nota opcional). Si Prima cambió por otra vía después de pedirse, la solicitud no se aprueba y se
+avisa. El administrador cambia Prima directamente desde el registro; eso cancela la solicitud
+pendiente de esa parte. Todo queda en Auditoría.
+
 ## Cierre de bancos
 
 Menú **Cierre de bancos** (todos los roles lo ven; solo el administrador de bancos ve los
@@ -395,7 +408,7 @@ bash (macOS o Linux):
 ```
 
 - `alembic upgrade head` crea las 19 tablas en la base de `DATABASE_URL` (por defecto `data/app.db`).
-- `scripts.sembrar_catalogos` crea los 3 roles, los 19 permisos y los siete catálogos, y muestra
+- `scripts.sembrar_catalogos` crea los 3 roles, los 20 permisos y los siete catálogos, y muestra
   cuántos valores leyó y creó en cada uno. Acepta `--archivo RUTA` para otra ubicación de la guía.
 - `scripts.crear_admin` pide usuario, nombre, correo y contraseña (sin eco). La contraseña debe
   tener al menos 12 caracteres, letras y números, ser distinta del usuario y del correo y no estar

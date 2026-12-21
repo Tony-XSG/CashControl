@@ -27,6 +27,7 @@ MATRIZ_B9 = {
         "referencia_adicional.editar",
         "cierres.ver",
         "cierres.administrar",
+        "prima.aprobar",
     },
     "analista": {
         "registros.ver",
@@ -47,12 +48,12 @@ def _matriz(sesion: Session) -> dict[str, set[str]]:
     return {r.codigo: {p.codigo for p in r.permisos} for r in sesion.scalars(select(Rol))}
 
 
-def test_tres_roles_diecinueve_permisos_y_matriz_exacta(sesion: Session) -> None:
-    """La semilla deja 3 roles, 19 permisos y la matriz de B9 con el Cambio 1."""
+def test_tres_roles_veinte_permisos_y_matriz_exacta(sesion: Session) -> None:
+    """La semilla deja 3 roles, 20 permisos y la matriz de B9 con el Cambio 1 y prima.aprobar."""
     sembrar_roles_permisos(sesion)
     sesion.commit()
     assert sesion.scalar(select(func.count()).select_from(Rol)) == 3
-    assert sesion.scalar(select(func.count()).select_from(Permiso)) == 19
+    assert sesion.scalar(select(func.count()).select_from(Permiso)) == 20
     assert _matriz(sesion) == MATRIZ_B9
 
 
@@ -64,7 +65,7 @@ def test_ejecutar_dos_veces_no_duplica(sesion: Session) -> None:
     sesion.commit()
     assert (segunda.roles_creados, segunda.permisos_creados) == (0, 0)
     assert segunda.asignaciones_cambiadas == 0
-    assert sesion.scalar(select(func.count()).select_from(Permiso)) == 19
+    assert sesion.scalar(select(func.count()).select_from(Permiso)) == 20
 
 
 def test_repara_una_matriz_alterada(sesion: Session) -> None:

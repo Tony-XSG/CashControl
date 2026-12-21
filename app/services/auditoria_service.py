@@ -52,6 +52,10 @@ ETIQUETAS_ACCION: dict[str, str] = {
     "CIERRE_CERRAR": "Cerró un cierre de bancos",
     "CIERRE_REABRIR": "Reabrió un cierre de bancos",
     "EXPORTAR_CIERRE": "Exportó un cierre de bancos",
+    "PRIMA_SOLICITADA": "Solicitó un cambio de Prima",
+    "PRIMA_APROBADA": "Aprobó un cambio de Prima",
+    "PRIMA_RECHAZADA": "Rechazó un cambio de Prima",
+    "PRIMA_CANCELADA": "Se canceló una solicitud de cambio de Prima",
 }
 
 

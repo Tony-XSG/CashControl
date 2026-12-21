@@ -22,6 +22,7 @@ ENLACES: tuple[tuple[str, str, str], ...] = (
     ("Tablero", "/", "registros.ver"),
     ("Registros", "/registros", "registros.ver"),
     ("Cierre de bancos", "/cierres", "cierres.ver"),
+    ("Prima por aprobar", "/solicitudes-prima", "prima.aprobar"),
     ("Cargas", "/cargas", "cargas.diaria"),
     ("Catálogos", "/catalogos", "catalogos.editar"),
     ("Usuarios", "/usuarios", "usuarios.administrar"),

@@ -99,3 +99,36 @@ class Asignacion(ConCreadoEn, Base):
     ref_asignada_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
 
     movimiento: Mapped[Movimiento] = relationship(back_populates="asignaciones")
+
+
+ESTADOS_SOLICITUD_PRIMA = ("pendiente", "aprobada", "rechazada", "cancelada")
+
+
+class SolicitudPrima(ConCreadoEn, Base):
+    """Cambio de Prima pedido por quien no puede aprobarlo (ajuste del 2026-12-20).
+
+    El valor de la asignación no cambia hasta que el administrador aprueba. Si la parte se
+    elimina al separar, la solicitud queda cancelada y conserva el movimiento para el historial.
+    """
+
+    __tablename__ = "solicitudes_prima"
+    __table_args__ = (
+        CheckConstraint(
+            "estado IN ('pendiente', 'aprobada', 'rechazada', 'cancelada')",
+            name="estado",
+        ),
+        Index(None, "estado", "asignacion_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asignacion_id: Mapped[int | None] = mapped_column(
+        ForeignKey("asignaciones.id", ondelete="SET NULL"), index=True
+    )
+    movimiento_id: Mapped[int] = mapped_column(ForeignKey("movimientos.id"), index=True)
+    valor_anterior: Mapped[str | None] = mapped_column(String(10))
+    valor_nuevo: Mapped[str | None] = mapped_column(String(10))
+    estado: Mapped[str] = mapped_column(String(10), default="pendiente")
+    solicitado_por_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    resuelto_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    resuelto_en: Mapped[datetime | None] = mapped_column(FechaHoraUTC())
+    nota_resolucion: Mapped[str | None] = mapped_column(String(300))

@@ -2,6 +2,15 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [Sin publicar] — Aprobación de cambios de Prima y encabezados de tabla
+
+- El analista ya no cambia Prima directamente cuando el cambio la saca de un valor ya puesto o la deja en «No Prima»: se guarda una solicitud y el registro no cambia hasta que el administrador de bancos la aprueba. Poner «Prima» en un registro vacío sigue siendo directo. Aplica en Clasificar y en Separación.
+- Nueva pantalla **Prima por aprobar** (`/solicitudes-prima`, permiso nuevo `prima.aprobar`, solo administrador): lista las pendientes con los datos del registro y permite aprobar o rechazar varias a la vez, con nota opcional al rechazar. No se aprueba una solicitud si Prima cambió desde que se pidió.
+- El panel del registro y la Separación muestran el cambio pendiente; el tablero del administrador muestra cuántos hay por aprobar.
+- Auditoría: PRIMA_SOLICITADA, PRIMA_APROBADA, PRIMA_RECHAZADA y PRIMA_CANCELADA (una solicitud se cancela si el administrador cambia Prima directamente, si el analista pide otro valor o si la parte se quita al separar).
+- Migración 0003 (reversible): tabla `solicitudes_prima`. Permisos: 20 en total.
+- Tablas: encabezados y datos con el mismo tamaño de letra (0.9rem) en todas las pantallas.
+
 ## [Sin publicar] — Rediseño de la interfaz
 
 - Variables CSS de diseño con la paleta de la plantilla de reportes; encabezado con degradado, tarjetas y tablas con superficies claras. Siempre tema claro. Sin dependencias nuevas.

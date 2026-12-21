@@ -27,6 +27,10 @@
   </a>
 </div>
 
+{% if prima_por_aprobar %}
+<p class="aviso-pendiente" role="status"><a href="/solicitudes-prima"><strong class="numero">{{ prima_por_aprobar }}</strong> {{ "cambio" if prima_por_aprobar == 1 else "cambios" }} de Prima por aprobar</a>: el analista los pidió y no se aplican hasta que los apruebes.</p>
+{% endif %}
+
 <section aria-labelledby="titulo-pendientes">
   <h2 id="titulo-pendientes">Pendientes</h2>
   <div class="tarjetas">

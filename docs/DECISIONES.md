@@ -172,3 +172,10 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-18 | Banding y Comentario obligatorio salen de los filtros visibles, pero la URL los sigue aceptando. | Dani: no se usan; mantenerlos en la URL no rompe enlaces guardados. |
 | 2026-12-18 | El texto libre (Reference, insured, póliza, correo) pasa a «Más filtros». | Dani pidió a la vista solo Amount, Separación, fechas y LoB. |
 | 2026-12-18 | Gráficas del tablero en SVG generado en la plantilla, sin JavaScript ni estilos en línea. | La CSP no permite estilos en línea ni bibliotecas nuevas. |
+| 2026-12-20 | Sin `prima.aprobar`, salir de un valor de Prima o llegar a «No Prima» crea una solicitud y no cambia el registro; vacío a «Prima» es directo. | Dani: el analista identifica que no es prima, pero el cambio no existe hasta que el administrador lo acepta. Vacío a Prima es la clasificación diaria y no mueve nada de Prima a No Prima. |
+| 2026-12-20 | Permiso nuevo `prima.aprobar` solo para admin_bancos; llega con `python -m seeds.roles_permisos`. | Igual que los demás permisos: las semillas son la fuente de la matriz. |
+| 2026-12-20 | Migración 0003 con la tabla `solicitudes_prima` (excepción a «sin cambios de base» del rediseño). | La aprobación necesita guardar la solicitud sin tocar el valor del registro. Es reversible con `alembic downgrade 0002`. |
+| 2026-12-20 | Una solicitud nueva reemplaza la pendiente de la misma parte; un cambio directo del administrador o quitar la parte la cancela. | Solo puede haber una solicitud viva por parte y nunca debe aplicarse una solicitud sobre un valor distinto del que se vio. |
+| 2026-12-20 | Al aprobar se comprueba que Prima siga igual que cuando se pidió; si no, se avisa y no se aplica. | Evita sobrescribir un cambio posterior. |
+| 2026-12-20 | En la separación, una parte nueva con «No Prima» pedida por el analista nace vacía hasta la aprobación. | Mismo criterio: el valor no existe hasta que se acepta. |
+| 2026-12-20 | Encabezados y celdas de todas las tablas con 0.9rem. | Dani: los encabezados se veían de otro tamaño que los datos. |
