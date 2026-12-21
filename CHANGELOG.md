@@ -5,10 +5,10 @@ Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 ## [Sin publicar] — Ajustes a la separación de cuentas
 
 - Las partes pueden ser negativas aunque el monto original sea positivo (y al revés): se retira la regla S4. Siguen valiendo monto distinto de cero y suma igual al original.
-- Las partes nuevas nacen abiertas: sin LoB, sin Prima, sin Additional Reference y sin comprobante en No. Ya no heredan la referencia de la parte original.
+- Las partes nuevas nacen abiertas: sin LoB, con Prima en «Prima», sin Additional Reference y sin comprobante en No. Ya no heredan la referencia de la parte original.
 - Separación parcial: las partes que ya tienen Additional Reference o sin comprobante y se dejan igual (LoB, monto y cierre) ya no bloquean. El analista puede seguir separando las partes abiertas (las otras se muestran fijas con 🔒) y el administrador lo hace sin contraseña ni motivo. Quitar o cambiar una parte con referencia sigue siendo solo del administrador, con contraseña, motivo y su cierre abierto.
 - Los mensajes de confirmación y de error del panel del registro aparecen flotando arriba a la derecha, con botón para cerrar; los de éxito se ocultan solos a los 8 segundos.
-- La casilla de partes idénticas solo aparece cuando el sistema detecta partes repetidas, con un texto que explica qué confirma.
+- Partes idénticas (misma LoB, Insured, Policy Number y monto) ya no bloquean: la separación se guarda y se muestra una advertencia que se queda hasta cerrarla. Se retira la casilla «Hay partes idénticas y son correctas».
 - La página completa del registro es más ancha para que quepa la tabla de separación.
 
 ## [Sin publicar] — Aprobación de cambios de Prima y encabezados de tabla

@@ -266,14 +266,14 @@ de solo lectura en Catálogos: sus valores nacen en Cierre de bancos o en la car
 ## Separación de cuentas
 
 Pestaña **Separación** del registro. Las partes pueden ser positivas o negativas, distintas de
-cero, y su suma debe ser igual al monto original. Las partes nuevas nacen abiertas (sin LoB,
-Prima ni Additional Reference). Una parte puede quedar conciliada en un cierre y otra abierta: el
+cero, y su suma debe ser igual al monto original. Las partes nuevas nacen abiertas: sin LoB, con
+Prima en «Prima» y sin Additional Reference. Una parte puede quedar conciliada en un cierre y otra abierta: el
 administrador asigna la referencia a cada parte y cualquiera puede seguir separando solo las
 partes abiertas; las que tienen referencia aparecen fijas con 🔒 para el analista. Quitar o cambiar
 una parte con referencia es solo del administrador, con motivo y contraseña.
 
-Si dos partes tienen la misma LoB, Insured, Policy Number y monto, el sistema avisa porque
-suele ser una captura duplicada; si es correcto, aparece una casilla para confirmarlo.
+Si dos partes tienen la misma LoB, Insured, Policy Number y monto, la separación se guarda y el
+sistema muestra una advertencia, porque suele ser una captura duplicada.
 
 ## Cambios de Prima con aprobación
 

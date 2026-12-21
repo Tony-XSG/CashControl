@@ -281,7 +281,6 @@ def _valores_separacion(form: FormData) -> dict[str, Any]:
     filas = [{c: listas[c][i] for c in CAMPOS_PARTE} for i in range(min(cantidad, 50))]
     return {
         "partes": filas,
-        "aceptar_identicas": _si(form, "aceptar_identicas"),
         "mover_a": _texto(form, "mover_comentarios_a_asignacion_id"),
         "motivo": _texto(form, "motivo"),
     }
@@ -293,6 +292,7 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
     asignacion = _asignacion(db, asignacion_id)
     movimiento_id = asignacion.movimiento_id
     form = await request.form()
+    identicas: list[bool] = []
 
     def accion() -> int:
         partes = separacion_service.guardar_separacion(
@@ -300,7 +300,6 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
             movimiento_id,
             leer_partes(form),
             ctx.usuario,
-            aceptar_identicas=_si(form, "aceptar_identicas"),
             mover_comentarios_a_asignacion_id=_id(form.get("mover_comentarios_a_asignacion_id")),
             cliente=auth_service.cliente_de(request),
             puede_referencia=ctx.puede(referencia_service.PERMISO),
@@ -308,8 +307,15 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
             texto_motivo=_texto(form, "motivo"),
             puede_aprobar_prima=ctx.puede(prima_service.PERMISO),
         )
+        identicas.append(separacion_service.hay_identicas(partes))
         conservada = next((p for p in partes if p.id == asignacion_id), partes[0])
         return conservada.id
+
+    mensaje_prima = _mensaje_prima(db, movimiento_id)
+
+    def mensaje() -> str:
+        texto = mensaje_prima()
+        return f"{texto} {separacion_service.MSG_S7}" if any(identicas) else texto
 
     return _ejecutar(
         request,
@@ -319,7 +325,7 @@ async def separar(asignacion_id: int, request: Request, ctx: Clasificador, db: D
         "separacion",
         accion,
         _valores_separacion(form),
-        _mensaje_prima(db, movimiento_id),
+        mensaje,
     )
 
 

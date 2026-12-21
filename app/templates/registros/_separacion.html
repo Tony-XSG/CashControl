@@ -68,7 +68,7 @@
     </tbody>
   </table>
   </div>
-  <template class="plantilla-parte">{{ fila_parte({"parte_id": "", "lob_id": "", "es_prima": "", "referencia_adicional_id": "", "sin_comprobante": "0", "policy_number": "", "insured": "", "monto": ""}, "") }}</template>
+  <template class="plantilla-parte">{{ fila_parte({"parte_id": "", "lob_id": "", "es_prima": "Prima", "referencia_adicional_id": "", "sin_comprobante": "0", "policy_number": "", "insured": "", "monto": ""}, "") }}</template>
   <div class="acciones">
     <button type="button" class="secondary" data-accion="agregar-parte">Agregar parte</button>
     {% if puede_ref or not protegida %}<button type="button" class="secondary" data-accion="quitar-separacion">Quitar separación</button>{% endif %}
@@ -80,9 +80,6 @@
       {% for p in partes %}<option value="{{ p.id }}"{% if v.mover_a == p.id | string %} selected{% endif %}>Parte {{ p.orden }}{% if p.insured %}: {{ p.insured }}{% endif %}</option>{% endfor %}
     </select>
   </label>
-  {% endif %}
-  {% if v.aceptar_identicas or (errores and "Hay partes idénticas" in errores | join(" ")) %}
-  <label class="aviso-error"><input type="checkbox" name="aceptar_identicas" value="1"{% if v.aceptar_identicas %} checked{% endif %}> Confirmo que las partes repetidas son correctas (misma LoB, Insured, Policy Number y monto) y no son una captura duplicada</label>
   {% endif %}
   {% if puede_ref %}
   {% if protegida %}

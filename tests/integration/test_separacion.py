@@ -130,8 +130,15 @@ def test_p15_s7_partes_identicas_piden_casilla(web) -> None:
     cat = preparar(web)
     lob = cat["lob"][0]
     partes = [_parte("50", lob, "Igual"), _parte("50", lob, "igual")]
-    assert _error(web, cat["mov"], partes) == separacion_service.MSG_S7
-    assert len(_separar(web, cat["mov"], partes, aceptar_identicas=True)) == 2
+    # Ajuste del 2026-12-21: ya no bloquea; se guarda y la pantalla avisa.
+    assert len(_separar(web, cat["mov"], partes)) == 2
+    with web.fabrica() as s:
+        guardadas = list(
+            s.scalars(select(Asignacion).where(Asignacion.movimiento_id == cat["mov"]))
+        )
+        assert separacion_service.hay_identicas(guardadas)
+        guardadas[1].insured = "Distinto"
+        assert not separacion_service.hay_identicas(guardadas)
 
 
 def test_p15_s8_referencia_y_sin_comprobante(web) -> None:
@@ -316,15 +323,19 @@ def test_lectura_ve_la_separacion_sin_formulario(web) -> None:
     assert respuesta.status_code == 403
 
 
-def test_avisos_flotantes_y_casilla_de_identicas_solo_cuando_hace_falta(web) -> None:
-    """Ajuste del 2026-12-21: los avisos del panel flotan y la casilla aparece con el error."""
+def test_avisos_flotantes_y_partes_identicas_solo_como_aviso(web) -> None:
+    """Ajuste del 2026-12-21: los avisos del panel flotan; las partes idénticas se guardan con
+    una advertencia, y las partes nuevas nacen con Prima y sin LoB."""
     cat = preparar(web)
     lob = cat["lob"][0]
     cliente = web.con_sesion("analista")
     url = f"/registros/{cat['asig']}/separacion"
     html = cliente.get(f"/registros/{cat['asig']}?pestana=separacion").text
     assert 'name="aceptar_identicas"' not in html
-    datos = [
+    plantilla = html.split('<template class="plantilla-parte">')[1].split("</template>")[0]
+    assert "<option selected>Prima</option>" in plantilla
+    assert plantilla.count("selected") == 1  # sin LoB
+    base = [
         ("parte_id", str(cat["asig"])),
         ("parte_id", ""),
         *[("lob_id", str(lob))] * 2,
@@ -332,15 +343,19 @@ def test_avisos_flotantes_y_casilla_de_identicas_solo_cuando_hace_falta(web) -> 
         *[("referencia_adicional_id", "")] * 2,
         *[("sin_comprobante", "0")] * 2,
         *[("policy_number", "")] * 2,
-        *[("insured", "Igual")] * 2,
-        *[("monto", "50.00")] * 2,
         ("csrf_token", web.token_sesion(cliente)),
     ]
     htmx = {"HX-Request": "true", "Content-Type": "application/x-www-form-urlencoded"}
-    respuesta = cliente.post(url, content=urlencode(datos), headers=htmx)
+    sin_insured = [*base, ("insured", "Igual"), ("insured", ""), *[("monto", "50.00")] * 2]
+    respuesta = cliente.post(url, content=urlencode(sin_insured), headers=htmx)
     assert 'data-aviso="error"' in respuesta.text and "avisos-flotantes" in respuesta.text
-    assert 'name="aceptar_identicas"' in respuesta.text
-    respuesta = cliente.post(
-        url, content=urlencode([*datos, ("aceptar_identicas", "1")]), headers=htmx
-    )
+    iguales = [*base, *[("insured", "Igual")] * 2, *[("monto", "50.00")] * 2]
+    respuesta = cliente.post(url, content=urlencode(iguales), headers=htmx)
+    assert 'data-aviso="advertencia"' in respuesta.text
+    assert separacion_service.MSG_S7 in respuesta.text
+    with web.fabrica() as s:
+        cuantas = s.scalar(select(func.count()).where(Asignacion.movimiento_id == cat["mov"]))
+        assert cuantas == 2
+    distintos = [*base, ("insured", "Uno"), ("insured", "Dos"), *[("monto", "50.00")] * 2]
+    respuesta = cliente.post(url, content=urlencode(distintos), headers=htmx)
     assert 'data-aviso="ok"' in respuesta.text and "Cambios guardados." in respuesta.text

@@ -26,8 +26,8 @@ MAX_PARTES = 50
 MSG_S1 = "La separación debe tener entre 1 y 50 partes"
 MSG_S3 = "Cada parte debe tener un monto distinto de cero"
 MSG_S7 = (
-    "Hay partes idénticas (misma LoB, Insured, Policy Number y monto). Si son correctas, "
-    "marca la casilla de confirmación que aparece abajo y guarda de nuevo"
+    "Aviso: hay partes idénticas (misma LoB, Insured, Policy Number y monto). Se guardaron; "
+    "revisa que no sea una captura duplicada."
 )
 MSG_S8 = "Elige referencia adicional o sin comprobante, no ambos"
 MSG_S9 = (
@@ -88,7 +88,6 @@ def _validar(
     movimiento: Movimiento,
     partes: list[ParteEntrada],
     actuales: dict[int, Asignacion],
-    aceptar_identicas: bool,
 ) -> list[_ParteValida]:
     """Reglas S1 a S8. Lanza ErrorEdicion con todos los errores encontrados."""
     if not 1 <= len(partes) <= MAX_PARTES:
@@ -149,14 +148,17 @@ def _validar(
                 errores.append(f"Falta LoB o Insured en la parte {numero}")
     if errores:
         raise ErrorEdicion(errores)
-    if len(validas) >= 2 and not aceptar_identicas:
-        claves = [
-            (v.entrada.lob_id, (v.insured or "").casefold(), v.policy_number or "", v.centavos)
-            for v in validas
-        ]
-        if len(set(claves)) != len(claves):
-            raise ErrorEdicion(MSG_S7)
     return validas
+
+
+def hay_identicas(partes: list[Asignacion]) -> bool:
+    """S7 como aviso (Dani, 2026-12-21): dos partes con la misma LoB, Insured, Policy Number y
+    monto se guardan, pero se avisa porque suele ser una captura duplicada."""
+    claves = [
+        (a.lob_id, (a.insured or "").casefold(), a.policy_number or "", a.monto_centavos)
+        for a in partes
+    ]
+    return len(set(claves)) != len(claves)
 
 
 def _previo(actuales: dict[int, Asignacion], parte: ParteEntrada) -> tuple[int | None, bool]:
@@ -258,7 +260,6 @@ def guardar_separacion(
     partes: list[ParteEntrada],
     usuario: Usuario,
     *,
-    aceptar_identicas: bool = False,
     mover_comentarios_a_asignacion_id: int | None = None,
     cliente: Cliente | None = None,
     puede_referencia: bool = False,
@@ -291,7 +292,7 @@ def guardar_separacion(
         texto_motivo,
         cliente,
     )
-    validas = _validar(db, movimiento, partes, actuales, aceptar_identicas)
+    validas = _validar(db, movimiento, partes, actuales)
     antes = foto_partes(db, lista_actual)
 
     # S10: las partes que se quitan no pueden llevarse comentarios.

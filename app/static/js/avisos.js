@@ -1,6 +1,6 @@
 // Avisos flotantes del panel del registro: aparecen fijos arriba a la derecha para que se vean
-// sin subir. Cada aviso tiene botón Cerrar; los de éxito se ocultan solos a los 8 segundos y los
-// errores se quedan hasta que se cierran. Sin estilos ni scripts en línea (CSP).
+// sin subir. Cada aviso tiene botón Cerrar; los de éxito se ocultan solos a los 8 segundos; los
+// errores y advertencias se quedan hasta que se cierran. Sin estilos ni scripts en línea (CSP).
 (function () {
   "use strict";
 

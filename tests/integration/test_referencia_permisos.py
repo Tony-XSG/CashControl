@@ -748,7 +748,8 @@ def test_partes_nuevas_nacen_abiertas_sin_heredar_la_referencia(web) -> None:
     _poner(web, cat["asig"], cat["a1"])
     html = web.con_sesion("admin_bancos").get(f"/registros/{cat['asig']}?pestana=separacion").text
     plantilla = html.split('<template class="plantilla-parte">')[1].split("</template>")[0]
-    assert "selected" not in plantilla  # LoB, Prima y referencia vacías; sin comprobante No
+    # Solo Prima viene elegida; LoB y referencia vacías, sin comprobante No.
+    assert plantilla.count("selected") == 1 and "<option selected>Prima</option>" in plantilla
     assert "heredan" not in html
 
 
