@@ -263,6 +263,18 @@ el prefijo de sus Additional Reference; varias LoB pueden compartirlo. Se edita 
 (mayúsculas, hasta 30 caracteres, sin una palabra «B» seguida de número). Additional Reference es
 de solo lectura en Catálogos: sus valores nacen en Cierre de bancos o en la carga histórica.
 
+## Separación de cuentas
+
+Pestaña **Separación** del registro. Las partes pueden ser positivas o negativas, distintas de
+cero, y su suma debe ser igual al monto original. Las partes nuevas nacen abiertas (sin LoB,
+Prima ni Additional Reference). Una parte puede quedar conciliada en un cierre y otra abierta: el
+administrador asigna la referencia a cada parte y cualquiera puede seguir separando solo las
+partes abiertas; las que tienen referencia aparecen fijas con 🔒 para el analista. Quitar o cambiar
+una parte con referencia es solo del administrador, con motivo y contraseña.
+
+Si dos partes tienen la misma LoB, Insured, Policy Number y monto, el sistema avisa porque
+suele ser una captura duplicada; si es correcto, aparece una casilla para confirmarlo.
+
 ## Cambios de Prima con aprobación
 
 Quien no tiene el permiso `prima.aprobar` (el analista) puede **pedir** que un registro pase de
@@ -407,7 +419,7 @@ bash (macOS o Linux):
 .venv/bin/python -m scripts.crear_admin
 ```
 
-- `alembic upgrade head` crea las 19 tablas en la base de `DATABASE_URL` (por defecto `data/app.db`).
+- `alembic upgrade head` crea las 20 tablas en la base de `DATABASE_URL` (por defecto `data/app.db`).
 - `scripts.sembrar_catalogos` crea los 3 roles, los 20 permisos y los siete catálogos, y muestra
   cuántos valores leyó y creó en cada uno. Acepta `--archivo RUTA` para otra ubicación de la guía.
 - `scripts.crear_admin` pide usuario, nombre, correo y contraseña (sin eco). La contraseña debe

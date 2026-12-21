@@ -1,13 +1,22 @@
 {# Pestaña Separación (B8.2): el servidor valida; la calculadora solo ayuda. #}
 {%- set puede_ref = ctx.puede("referencia_adicional.editar") -%}
 {%- set protegida = (partes | selectattr("referencia_adicional_id") | list | length > 0) or (partes | selectattr("sin_comprobante") | list | length > 0) -%}
-{%- set puede = editable and ctx.puede("asignaciones.editar") and not m.monto_confirmado and (puede_ref or not protegida) -%}
+{#- Partes con referencia o sin comprobante: el analista no las cambia, pero sí separa las abiertas. -#}
+{%- set ns = namespace(ids=[]) -%}
+{%- for p in partes if p.referencia_adicional_id or p.sin_comprobante %}{% set ns.ids = ns.ids + [p.id | string] %}{% endfor -%}
+{%- set hay_abiertas = partes | length > ns.ids | length -%}
+{%- set puede = editable and ctx.puede("asignaciones.editar") and not m.monto_confirmado and (puede_ref or hay_abiertas) -%}
 {%- macro fila_parte(f, numero) -%}
-<tr class="parte">
+{%- set fija = not puede_ref and f.parte_id | string in ns.ids -%}
+<tr class="parte{% if fija %} parte-fija{% endif %}">
   <td class="numero-parte">{{ numero }}<input type="hidden" name="parte_id" value="{{ f.parte_id }}"></td>
+  {% if fija %}
+  <td><input type="hidden" name="lob_id" value="{{ f.lob_id }}"><span class="candado" title="Esta parte ya tiene Additional Reference o sin comprobante: solo el administrador de bancos la cambia" aria-label="Solo lectura">🔒</span> {% for l in lobs if l.id | string == f.lob_id | string %}{{ l.valor }}{% endfor %}</td>
+  {% else %}
   <td><select name="lob_id" aria-label="LoB"><option value="">(sin LoB)</option>
     {% for l in lobs %}<option value="{{ l.id }}"{% if l.id | string == f.lob_id | string %} selected{% endif %}>{{ l.valor }}</option>{% endfor %}
   </select></td>
+  {% endif %}
   <td><select name="es_prima" aria-label="Prima"><option value="">(vacío)</option>
     {% for op in ("Prima", "No Prima") %}<option{% if op == f.es_prima %} selected{% endif %}>{{ op }}</option>{% endfor %}
   </select></td>
@@ -22,16 +31,24 @@
   {% endif %}
   <td><input name="policy_number" maxlength="100" aria-label="Policy Number" value="{{ f.policy_number }}"></td>
   <td><input name="insured" maxlength="300" aria-label="Insured" value="{{ f.insured }}"></td>
+  {% if fija %}
+  <td class="numero"><input type="hidden" name="monto" value="{{ f.monto }}">{{ f.monto }}</td>
+  <td class="botones-parte"><small>Con Additional Reference: no se modifica</small></td>
+  {% else %}
   <td><input name="monto" class="monto-parte" inputmode="decimal" required aria-label="Monto" value="{{ f.monto }}"></td>
   <td class="botones-parte">
     <button type="button" class="secondary outline" data-accion="resto">Asignar el resto a esta parte</button>
     <button type="button" class="secondary outline" data-accion="quitar-parte">Quitar parte</button>
   </td>
+  {% endif %}
 </tr>
 {%- endmacro -%}
 <h3>Separación de cuentas</h3>
 {% if m.monto_confirmado %}<p class="aviso-error">El monto ya fue confirmado por correo. Reabre la confirmación para modificar la separación.</p>{% endif %}
-{% if protegida and not puede_ref and ctx.puede("asignaciones.editar") %}<p class="aviso-error">🔒 Solo el administrador de bancos puede separar un movimiento con Additional Reference o sin comprobante.</p>{% endif %}
+{% if protegida and not puede_ref and ctx.puede("asignaciones.editar") %}
+{% if hay_abiertas %}<p class="nota">🔒 Las partes con Additional Reference o sin comprobante no se modifican aquí; puedes seguir separando las partes abiertas. Solo el administrador de bancos asigna Additional Reference.</p>
+{% else %}<p class="aviso-error">🔒 Solo el administrador de bancos puede separar un movimiento con Additional Reference o sin comprobante.</p>{% endif %}
+{% endif %}
 {% if puede %}
 <form method="post" action="{{ base }}/separacion" hx-post="{{ base }}/separacion" hx-target="#panel" hx-swap="innerHTML" class="separacion" data-original="{{ m.monto_original_centavos }}">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -42,8 +59,8 @@
   </dl>
   {% if not ctx.puede("prima.aprobar") %}<p class="nota">Quitar Prima o marcar «No Prima» en una parte queda pendiente hasta que el administrador de bancos lo aprueba; mientras tanto esa parte conserva su valor.</p>{% endif %}
   {% for p in partes %}{% set sp = prima_pendientes.get(p.id) %}{% if sp %}<p class="pendiente-prima">Parte {{ loop.index }}: cambio de Prima a «{{ sp.valor_nuevo or "(vacío)" }}» pendiente de aprobación.</p>{% endif %}{% endfor %}
-  <p class="nota">Con 2 o más partes, cada parte exige LoB e Insured. Montos con máximo dos decimales (1234.56 o 1,234.56), del mismo signo que el original y distintos de cero.</p>
-  <div class="tabla">
+  <p class="nota">Con 2 o más partes, cada parte exige LoB e Insured. Montos con máximo dos decimales (1234.56 o 1,234.56), distintos de cero; pueden ser negativos. La suma de las partes debe ser igual al monto original.</p>
+  <div class="tabla tabla-ajustada">
   <table>
     <thead><tr><th>#</th><th>LoB</th><th>Prima</th><th>Additional Reference</th><th>Sin comprobante</th><th>Policy Number</th><th>Insured</th><th>Monto</th><th></th></tr></thead>
     <tbody class="partes">
@@ -51,10 +68,10 @@
     </tbody>
   </table>
   </div>
-  <template class="plantilla-parte">{{ fila_parte({"parte_id": "", "lob_id": (a.lob_id or "") if a.referencia_adicional_id else "", "es_prima": "", "referencia_adicional_id": a.referencia_adicional_id or "", "sin_comprobante": "1" if a.sin_comprobante else "0", "policy_number": "", "insured": "", "monto": ""}, "") }}</template>
+  <template class="plantilla-parte">{{ fila_parte({"parte_id": "", "lob_id": "", "es_prima": "", "referencia_adicional_id": "", "sin_comprobante": "0", "policy_number": "", "insured": "", "monto": ""}, "") }}</template>
   <div class="acciones">
     <button type="button" class="secondary" data-accion="agregar-parte">Agregar parte</button>
-    <button type="button" class="secondary" data-accion="quitar-separacion">Quitar separación</button>
+    {% if puede_ref or not protegida %}<button type="button" class="secondary" data-accion="quitar-separacion">Quitar separación</button>{% endif %}
   </div>
   {% if con_comentarios %}
   <label>Si quitas una parte con comentarios, muévelos a la parte
@@ -64,12 +81,14 @@
     </select>
   </label>
   {% endif %}
-  <label><input type="checkbox" name="aceptar_identicas" value="1"{% if v.aceptar_identicas %} checked{% endif %}> Hay partes idénticas y son correctas</label>
+  {% if v.aceptar_identicas or (errores and "Hay partes idénticas" in errores | join(" ")) %}
+  <label class="aviso-error"><input type="checkbox" name="aceptar_identicas" value="1"{% if v.aceptar_identicas %} checked{% endif %}> Confirmo que las partes repetidas son correctas (misma LoB, Insured, Policy Number y monto) y no son una captura duplicada</label>
+  {% endif %}
   {% if puede_ref %}
   {% if protegida %}
-  <p class="nota">Este movimiento tiene Additional Reference o sin comprobante: la separación pide motivo y tu contraseña, y sus cierres deben estar abiertos. Las partes nuevas heredan la referencia de esta parte.</p>
-  <label>Motivo (10 a 300 caracteres) <textarea name="motivo" required minlength="10" maxlength="300">{{ v.motivo or '' }}</textarea></label>
-  <label>Tu contraseña (para confirmar) <input type="password" name="mi_password" required autocomplete="current-password"></label>
+  <p class="nota">Las partes nuevas nacen abiertas (sin Additional Reference). Si solo separas las partes abiertas, no se pide nada más. Si quitas o cambias LoB, monto o referencia de una parte que ya tiene Additional Reference o sin comprobante, escribe un motivo y tu contraseña; su cierre debe estar abierto. Asignar una referencia nueva pide tu contraseña.</p>
+  <label>Motivo (10 a 300 caracteres; solo si cambias una parte con Additional Reference) <textarea name="motivo" maxlength="300">{{ v.motivo or '' }}</textarea></label>
+  <label>Tu contraseña (si cambias o asignas Additional Reference) <input type="password" name="mi_password" autocomplete="current-password"></label>
   {% else %}
   <label>Tu contraseña (solo si asignas Additional Reference o sin comprobante) <input type="password" name="mi_password" autocomplete="current-password"></label>
   {% endif %}

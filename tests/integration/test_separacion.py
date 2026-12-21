@@ -88,11 +88,17 @@ def test_p15_s3_parte_en_cero(web) -> None:
     assert separacion_service.MSG_S3 in error
 
 
-def test_p15_s4_signo_distinto(web) -> None:
+def test_p15_s4_partes_negativas_se_permiten(web) -> None:
+    """S4 se retiró (Dani, 2026-12-21): 100 = 120 + (-20) es válido si la suma cuadra."""
     cat = preparar(web)
     lob = cat["lob"][0]
-    error = _error(web, cat["mov"], [_parte("120.00", lob), _parte("-20.00", lob, "Otro")])
-    assert "Todas las partes deben ser positivas como el monto original" in error
+    resultado = _separar(
+        web, cat["mov"], [_parte("120.00", lob, id=cat["asig"]), _parte("-20.00", lob, "Otro")]
+    )
+    assert [m for *_, m in resultado] == [12_000, -2_000]
+    # La suma sigue mandando: 120 + (-30) no cuadra con 100.
+    error = _error(web, cat["mov"], [_parte("120.00", lob), _parte("-30.00", lob, "Otro")])
+    assert "no coincide con el monto original" in error
 
 
 def test_p15_s5_monto_invalido(web) -> None:
@@ -308,3 +314,33 @@ def test_lectura_ve_la_separacion_sin_formulario(web) -> None:
         headers=FORM,
     )
     assert respuesta.status_code == 403
+
+
+def test_avisos_flotantes_y_casilla_de_identicas_solo_cuando_hace_falta(web) -> None:
+    """Ajuste del 2026-12-21: los avisos del panel flotan y la casilla aparece con el error."""
+    cat = preparar(web)
+    lob = cat["lob"][0]
+    cliente = web.con_sesion("analista")
+    url = f"/registros/{cat['asig']}/separacion"
+    html = cliente.get(f"/registros/{cat['asig']}?pestana=separacion").text
+    assert 'name="aceptar_identicas"' not in html
+    datos = [
+        ("parte_id", str(cat["asig"])),
+        ("parte_id", ""),
+        *[("lob_id", str(lob))] * 2,
+        *[("es_prima", "")] * 2,
+        *[("referencia_adicional_id", "")] * 2,
+        *[("sin_comprobante", "0")] * 2,
+        *[("policy_number", "")] * 2,
+        *[("insured", "Igual")] * 2,
+        *[("monto", "50.00")] * 2,
+        ("csrf_token", web.token_sesion(cliente)),
+    ]
+    htmx = {"HX-Request": "true", "Content-Type": "application/x-www-form-urlencoded"}
+    respuesta = cliente.post(url, content=urlencode(datos), headers=htmx)
+    assert 'data-aviso="error"' in respuesta.text and "avisos-flotantes" in respuesta.text
+    assert 'name="aceptar_identicas"' in respuesta.text
+    respuesta = cliente.post(
+        url, content=urlencode([*datos, ("aceptar_identicas", "1")]), headers=htmx
+    )
+    assert 'data-aviso="ok"' in respuesta.text and "Cambios guardados." in respuesta.text

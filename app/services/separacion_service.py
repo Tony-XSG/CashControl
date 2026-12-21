@@ -25,7 +25,10 @@ from app.services.validacion import (
 MAX_PARTES = 50
 MSG_S1 = "La separación debe tener entre 1 y 50 partes"
 MSG_S3 = "Cada parte debe tener un monto distinto de cero"
-MSG_S7 = "Hay partes idénticas: marca la casilla para continuar"
+MSG_S7 = (
+    "Hay partes idénticas (misma LoB, Insured, Policy Number y monto). Si son correctas, "
+    "marca la casilla de confirmación que aparece abajo y guarda de nuevo"
+)
 MSG_S8 = "Elige referencia adicional o sin comprobante, no ambos"
 MSG_S9 = (
     "El monto ya fue confirmado por correo. Reabre la confirmación para modificar la separación"
@@ -129,14 +132,10 @@ def _validar(
     if errores:
         raise ErrorEdicion(errores)
 
+    # S4 ya no aplica (Dani, 2026-12-21): una parte puede ser negativa aunque el original sea
+    # positivo, y al revés; basta con que ninguna sea cero y la suma cuadre.
     if any(v.centavos == 0 for v in validas):
         errores.append(MSG_S3)
-    elif any((v.centavos > 0) != (original > 0) for v in validas):
-        errores.append(
-            "Todas las partes deben ser "
-            + ("positivas" if original > 0 else "negativas")
-            + " como el monto original"
-        )
     suma = sum(v.centavos for v in validas)
     if suma != original:
         errores.append(
@@ -168,6 +167,34 @@ def _previo(actuales: dict[int, Asignacion], parte: ParteEntrada) -> tuple[int |
     return actual.referencia_adicional_id, bool(actual.sin_comprobante)
 
 
+def _tocada(actual: Asignacion, entrada: ParteEntrada | None) -> bool:
+    """Una parte con referencia o sin comprobante se quita o cambia LoB, monto o cierre."""
+    if entrada is None:
+        return True
+    try:
+        centavos = leer_monto_captura(entrada.monto)
+    except ValueError:
+        return True
+    return (
+        entrada.lob_id != actual.lob_id
+        or centavos != actual.monto_centavos
+        or entrada.referencia_adicional_id != actual.referencia_adicional_id
+        or bool(entrada.sin_comprobante) != bool(actual.sin_comprobante)
+    )
+
+
+def protegidas_tocadas(
+    partes: list[ParteEntrada], lista_actual: list[Asignacion]
+) -> list[Asignacion]:
+    """Partes con referencia o sin comprobante que esta separación quita o modifica."""
+    por_id = {p.id: p for p in partes if p.id is not None}
+    return [
+        a
+        for a in lista_actual
+        if referencia_service.tiene_referencia(a) and _tocada(a, por_id.get(a.id))
+    ]
+
+
 def _proteger(
     db: Session,
     usuario: Usuario,
@@ -181,33 +208,34 @@ def _proteger(
 ) -> str | None:
     """R1 y R4 (C8). Devuelve el motivo cuando la separación toca campos protegidos.
 
-    Si alguna parte tiene referencia o sin comprobante, la separación completa es solo del
-    administrador, con contraseña, motivo y todos sus cierres abiertos. Si solo se asignan
-    valores nuevos, basta la contraseña. Cada parte con referencia debe tener una LoB con el
-    código de ese cierre.
+    Ajuste del 2026-12-21: las partes con referencia o sin comprobante que se dejan igual (misma
+    LoB, monto y cierre) no bloquean; el analista puede seguir separando las partes abiertas.
+    Quitar o modificar una parte con referencia es solo del administrador, con contraseña,
+    motivo y esos cierres abiertos. Asignar una referencia nueva pide la contraseña. Cada parte
+    con referencia debe tener una LoB con el código de ese cierre.
     """
-    protegida = any(referencia_service.tiene_referencia(a) for a in lista_actual)
+    tocadas = protegidas_tocadas(partes, lista_actual)
     cambia = any(
         (p.referencia_adicional_id, bool(p.sin_comprobante)) != _previo(actuales, p) for p in partes
     )
     if not puede_referencia:
-        if protegida:
+        if tocadas:
             raise referencia_service.ErrorPermisoCampo(referencia_service.MSG_SEPARAR_SOLO_ADMIN)
         if cambia:
             raise referencia_service.ErrorPermisoCampo(referencia_service.MSG_SOLO_ADMIN)
         return None
-    if not protegida and not cambia:
+    if not tocadas and not cambia:
         return None
     referencia_service.reautenticar(db, usuario, password, cliente)
     errores: list[str] = []
     razon: str | None = None
-    if protegida or (texto_motivo or "").strip():
+    if tocadas or (texto_motivo or "").strip():
         try:
             razon = motivo(texto_motivo)
         except ErrorEdicion as error:
             errores.extend(error.errores)
     try:
-        referencia_service.exigir_cierres_abiertos(db, lista_actual)
+        referencia_service.exigir_cierres_abiertos(db, tocadas)
     except ErrorEdicion as error:
         errores.extend(error.errores)
     for numero, p in enumerate(partes, start=1):

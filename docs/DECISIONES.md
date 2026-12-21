@@ -179,3 +179,8 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-20 | Al aprobar se comprueba que Prima siga igual que cuando se pidió; si no, se avisa y no se aplica. | Evita sobrescribir un cambio posterior. |
 | 2026-12-20 | En la separación, una parte nueva con «No Prima» pedida por el analista nace vacía hasta la aprobación. | Mismo criterio: el valor no existe hasta que se acepta. |
 | 2026-12-20 | Encabezados y celdas de todas las tablas con 0.9rem. | Dani: los encabezados se veían de otro tamaño que los datos. |
+| 2026-12-21 | Se retira S4: una parte puede tener signo distinto al del original; la suma debe cuadrar y ninguna parte puede ser cero. | Dani: se necesitan partes negativas en la separación. |
+| 2026-12-21 | Las partes nuevas nacen sin LoB, Prima, Additional Reference ni sin comprobante (antes heredaban la referencia). | Dani: una parte puede conciliarse en un cierre y otra quedar abierta para asignarle referencia después. |
+| 2026-12-21 | R4 se reduce a las partes con referencia que se quitan o cambian LoB, monto o cierre; dejarlas igual no exige contraseña, motivo ni cierre abierto, y el analista puede separar las partes abiertas. | Así se sigue separando solo el monto abierto sin tocar lo ya conciliado. Asignar referencia sigue siendo solo del administrador. |
+| 2026-12-21 | Avisos del panel flotantes (fijos arriba a la derecha) con cierre manual; los de éxito se ocultan a los 8 s y los errores se quedan. | Dani: había que subir para ver el mensaje. |
+| 2026-12-21 | La casilla «partes idénticas» (S7) solo se muestra cuando el servidor detecta partes repetidas. | Dani preguntó qué significaba; mostrarla siempre confundía. |

@@ -698,3 +698,138 @@ def test_p33_sin_referencia_el_monto_no_pide_contrasena(web) -> None:
     with web.fabrica() as s:
         assert s.get(Movimiento, cat["mov"]).monto_original_centavos == 9_000
         assert s.get(Usuario, usuario(s, "admin_bancos").id).intentos_fallidos == 0
+
+
+# --- Ajuste del 2026-12-21: separación parcial con Additional Reference -------------------
+
+
+def _separar_con_ref(web, cat) -> tuple[int, int]:  # type: ignore[no-untyped-def]
+    """Deja el movimiento en dos partes: 60 con LPA B1 y 40 abierta. Devuelve sus ids."""
+    with web.fabrica() as s:
+        resultado = separacion_service.guardar_separacion(
+            s,
+            cat["mov"],
+            [
+                ParteEntrada(
+                    id=cat["asig"],
+                    lob_id=cat["lob"][0],
+                    insured="Uno",
+                    monto="60",
+                    referencia_adicional_id=cat["a1"],
+                ),
+                ParteEntrada(lob_id=cat["lob"][1], insured="Dos", monto="40"),
+            ],
+            usuario(s, "admin_bancos"),
+            puede_referencia=True,
+            password=PASSWORD_PRUEBA,
+        )
+        s.commit()
+        return resultado[0].id, resultado[1].id
+
+
+def _formulario(cliente, web, partes: list[dict]) -> str:  # type: ignore[no-untyped-def,type-arg]
+    campos = (
+        "parte_id",
+        "lob_id",
+        "es_prima",
+        "referencia_adicional_id",
+        "sin_comprobante",
+        "policy_number",
+        "insured",
+        "monto",
+    )
+    datos = [(c, str(p.get(c, ""))) for p in partes for c in campos]
+    datos.append(("csrf_token", web.token_sesion(cliente)))
+    return urlencode(datos)
+
+
+def test_partes_nuevas_nacen_abiertas_sin_heredar_la_referencia(web) -> None:
+    cat = preparar_cierres(web)
+    _poner(web, cat["asig"], cat["a1"])
+    html = web.con_sesion("admin_bancos").get(f"/registros/{cat['asig']}?pestana=separacion").text
+    plantilla = html.split('<template class="plantilla-parte">')[1].split("</template>")[0]
+    assert "selected" not in plantilla  # LoB, Prima y referencia vacías; sin comprobante No
+    assert "heredan" not in html
+
+
+def test_el_admin_asigna_referencia_solo_a_una_parte(web) -> None:
+    cat = preparar_cierres(web)
+    con_ref, abierta = _separar_con_ref(web, cat)
+    assert _estado_asignacion(web, con_ref)[0] == cat["a1"]
+    assert _estado_asignacion(web, abierta) == (None, False, 4_000)
+
+
+def test_el_analista_separa_la_parte_abierta_sin_tocar_la_que_tiene_referencia(web) -> None:
+    cat = preparar_cierres(web)
+    con_ref, abierta = _separar_con_ref(web, cat)
+    cliente = web.con_sesion("analista")
+    html = cliente.get(f"/registros/{abierta}?pestana=separacion").text
+    assert "Guardar separación" in html and "parte-fija" in html
+    fija = {
+        "parte_id": con_ref,
+        "lob_id": cat["lob"][0],
+        "referencia_adicional_id": cat["a1"],
+        "sin_comprobante": "0",
+        "insured": "Uno",
+        "monto": "60.00",
+    }
+    resto = {"lob_id": cat["lob"][1], "sin_comprobante": "0", "insured": "Dos"}
+    contenido = _formulario(
+        cliente,
+        web,
+        [fija, {**resto, "parte_id": abierta, "monto": "25.00"}, {**resto, "monto": "15.00"}],
+    )
+    respuesta = cliente.post(f"/registros/{abierta}/separacion", content=contenido, headers=FORM)
+    assert respuesta.status_code == 303
+    with web.fabrica() as s:
+        montos = list(
+            s.scalars(
+                select(Asignacion.monto_centavos)
+                .where(Asignacion.movimiento_id == cat["mov"])
+                .order_by(Asignacion.orden)
+            )
+        )
+    assert montos == [6_000, 2_500, 1_500]
+    assert _estado_asignacion(web, con_ref) == (cat["a1"], False, 6_000)
+    # Cambiar el monto de la parte con referencia sigue siendo solo del administrador.
+    contenido = _formulario(
+        cliente,
+        web,
+        [{**fija, "monto": "70.00"}, {**resto, "parte_id": abierta, "monto": "30.00"}],
+    )
+    respuesta = cliente.post(f"/registros/{abierta}/separacion", content=contenido, headers=FORM)
+    assert respuesta.status_code == 403
+    assert referencia_service.MSG_SEPARAR_SOLO_ADMIN in respuesta.text
+    # Y quitarla también.
+    contenido = _formulario(cliente, web, [{**resto, "parte_id": abierta, "monto": "100.00"}])
+    respuesta = cliente.post(f"/registros/{abierta}/separacion", content=contenido, headers=FORM)
+    assert respuesta.status_code == 403
+
+
+def test_el_admin_separa_partes_abiertas_sin_contrasena_aunque_el_cierre_este_cerrado(
+    web,
+) -> None:
+    cat = preparar_cierres(web)
+    con_ref, abierta = _separar_con_ref(web, cat)
+    with web.fabrica.begin() as s:
+        s.get(CatReferenciaAdicional, cat["a1"]).estado = "cerrado"
+    with web.fabrica() as s:
+        resultado = separacion_service.guardar_separacion(
+            s,
+            cat["mov"],
+            [
+                ParteEntrada(
+                    id=con_ref,
+                    lob_id=cat["lob"][0],
+                    insured="Uno",
+                    monto="60",
+                    referencia_adicional_id=cat["a1"],
+                ),
+                ParteEntrada(id=abierta, lob_id=cat["lob"][1], insured="Dos", monto="50"),
+                ParteEntrada(lob_id=cat["lob"][1], insured="Tres", monto="-10"),
+            ],
+            usuario(s, "admin_bancos"),
+            puede_referencia=True,
+        )
+        s.commit()
+        assert [a.monto_centavos for a in resultado] == [6_000, 5_000, -1_000]

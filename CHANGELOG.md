@@ -2,6 +2,15 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [Sin publicar] — Ajustes a la separación de cuentas
+
+- Las partes pueden ser negativas aunque el monto original sea positivo (y al revés): se retira la regla S4. Siguen valiendo monto distinto de cero y suma igual al original.
+- Las partes nuevas nacen abiertas: sin LoB, sin Prima, sin Additional Reference y sin comprobante en No. Ya no heredan la referencia de la parte original.
+- Separación parcial: las partes que ya tienen Additional Reference o sin comprobante y se dejan igual (LoB, monto y cierre) ya no bloquean. El analista puede seguir separando las partes abiertas (las otras se muestran fijas con 🔒) y el administrador lo hace sin contraseña ni motivo. Quitar o cambiar una parte con referencia sigue siendo solo del administrador, con contraseña, motivo y su cierre abierto.
+- Los mensajes de confirmación y de error del panel del registro aparecen flotando arriba a la derecha, con botón para cerrar; los de éxito se ocultan solos a los 8 segundos.
+- La casilla de partes idénticas solo aparece cuando el sistema detecta partes repetidas, con un texto que explica qué confirma.
+- La página completa del registro es más ancha para que quepa la tabla de separación.
+
 ## [Sin publicar] — Aprobación de cambios de Prima y encabezados de tabla
 
 - El analista ya no cambia Prima directamente cuando el cambio la saca de un valor ya puesto o la deja en «No Prima»: se guarda una solicitud y el registro no cambia hasta que el administrador de bancos la aprueba. Poner «Prima» en un registro vacío sigue siendo directo. Aplica en Clasificar y en Separación.

@@ -17,9 +17,12 @@
       </ul>
     </nav>
   </header>
-  {% if mensaje %}<p class="aviso-ok" role="status">{{ mensaje }}</p>{% endif %}
-  {% if errores %}
-  <div class="aviso-error" role="alert"><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>
+  {% if mensaje or errores %}
+  {#- Avisos flotantes: se ven sin tener que subir en el panel (ajuste del 2026-12-21). -#}
+  <div class="avisos-flotantes" data-avisos>
+    {% if mensaje %}<div class="aviso-ok aviso-flotante" role="status" data-aviso="ok"><span class="icono-aviso" aria-hidden="true">✓</span><p>{{ mensaje }}</p></div>{% endif %}
+    {% if errores %}<div class="aviso-error aviso-flotante" role="alert" data-aviso="error"><span class="icono-aviso" aria-hidden="true">!</span><div><strong>No se guardó:</strong><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div></div>{% endif %}
+  </div>
   {% endif %}
   {% if pestana == "detalle" %}{% include "registros/_detalle.html" %}
   {% elif pestana == "separacion" %}{% include "registros/_separacion.html" %}
