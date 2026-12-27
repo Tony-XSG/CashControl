@@ -39,6 +39,8 @@ class Configuracion(BaseSettings):
     # Cierre de bancos (Cambio 1): sufijo extraordinario por defecto y tamaño máximo de lote.
     SUFIJO_EXTRAORDINARIO: str = "EXT"
     CIERRE_MAX_LOTE: int = Field(default=5000, ge=1)
+    # Muestra en todas las páginas el aviso de que es una demostración con datos inventados.
+    MODO_DEMO: bool = False
 
     @field_validator("ALLOWED_HOSTS", mode="before")
     @classmethod

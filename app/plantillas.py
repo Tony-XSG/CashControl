@@ -69,6 +69,7 @@ def render(
         "enlaces": enlaces_para(contexto),
         "csrf": token,
         "ruta_actual": request.url.path,
+        "modo_demo": obtener_configuracion().MODO_DEMO,
         **(datos or {}),
     }
     return plantillas.TemplateResponse(request, nombre, valores, status_code=status_code)

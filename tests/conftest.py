@@ -41,6 +41,7 @@ os.environ.update(
         "RESPALDO_CLAVE": "",
         "SUFIJO_EXTRAORDINARIO": "EXT",
         "CIERRE_MAX_LOTE": "5000",
+        "MODO_DEMO": "false",
     }
 )
 

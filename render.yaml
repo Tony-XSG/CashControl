@@ -1,0 +1,27 @@
+# Demostración gratuita en Render con la base en Neon. Solo datos inventados.
+# Pasos completos: docs/DEMO_NUBE.md. No es el despliegue de producción.
+services:
+  - type: web
+    name: cashcontrol-demo
+    runtime: docker
+    plan: free
+    # Cerca de la base: en Neon elige AWS US East (N. Virginia).
+    region: virginia
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: python -m scripts.iniciar_demo
+    healthCheckPath: /salud
+    # Un push no cambia la demostración: se publica a mano desde el panel de Render.
+    autoDeployTrigger: "off"
+    envVars:
+      - key: MODO_DEMO
+        value: "true"
+      - key: APP_TIMEZONE
+        value: America/Mexico_City
+      - key: SECRET_KEY
+        generateValue: true
+      # Render pide estos dos valores al crear el servicio; nunca se escriben aquí.
+      - key: DATABASE_URL
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false

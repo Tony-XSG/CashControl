@@ -2,6 +2,12 @@
 
 Formato basado en "Keep a Changelog". Fechas en AAAA-MM-DD.
 
+## [Sin publicar] — Demostración en la nube
+
+- `render.yaml` y `scripts/iniciar_demo.py`: publican la aplicación en Render con la base en Neon (planes gratuitos). Pasos en `docs/DEMO_NUBE.md`.
+- `scripts/preparar_demo.py`: en una base vacía crea catálogos, tres usuarios, 1500 registros, cierres y solicitudes de Prima, todo inventado.
+- Variable `MODO_DEMO` (apagada por defecto): muestra en todas las páginas el aviso de que los datos son inventados.
+
 ## [Sin publicar] — Ajustes a la separación de cuentas
 
 - Las partes pueden ser negativas aunque el monto original sea positivo (y al revés): se retira la regla S4. Siguen valiendo monto distinto de cero y suma igual al original.

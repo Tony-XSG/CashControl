@@ -185,3 +185,7 @@ Cada decisión que no viene escrita en la especificación se registra aquí (B1.
 | 2026-12-21 | Avisos del panel flotantes (fijos arriba a la derecha) con cierre manual; los de éxito se ocultan a los 8 s y los errores se quedan. | Dani: había que subir para ver el mensaje. |
 | 2026-12-21 | S7 pasa a ser solo advertencia: las partes idénticas se guardan y se avisa; se retira la casilla de confirmación. | Dani: esos casos sí pueden pasar, basta con un aviso. |
 | 2026-12-21 | Vacío a «Prima» sigue siendo directo, así que una parte nueva del analista guarda «Prima» sin aprobación; marcar «No Prima» sí la pide. | Coincide con la regla de aprobación del 2026-12-20. |
+| 2026-12-27 | Demostración en Render (aplicación) y Neon (PostgreSQL), en la rama `demo-nube`, sin despliegue automático. | Dani necesita un enlace gratuito para que TI y dirección lo aprueben. El PostgreSQL gratuito de Render caduca a los 30 días; el de Neon no. |
+| 2026-12-27 | La demostración usa líneas de negocio y catálogos inventados, no `seeds/cat_lob.txt` ni la guía. | La dirección es pública. |
+| 2026-12-27 | Migrar, preparar los datos y servir la web van en un solo proceso (`scripts/iniciar_demo.py`), que exige `MODO_DEMO=true`. | El plan gratuito de Render no tiene consola ni tareas previas al despliegue. |
+| 2026-12-27 | La conexión a Neon siempre usa `sslmode=verify-full` y la dirección directa, aunque se pegue la cadena con pooler. | B10.17 pide verificar el certificado, y las migraciones no deben pasar por el pooler. |

@@ -17,6 +17,8 @@ tzdata>=2026.6
 psycopg[binary]>=3.3.10
 # Cifrado de respaldos (B10.17).
 cryptography>=51.0.1
+# Autoridades de certificación para verificar el TLS de la base (scripts/iniciar_demo.py).
+certifi>=2026.11.20
 
 # Desarrollo y pruebas
 pytest>=9.2.0

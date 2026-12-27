@@ -655,6 +655,11 @@ docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
 docker compose -f docker/docker-compose.yml --env-file docker/.env down
 ```
 
+### Demostración en Render y Neon
+
+`render.yaml` publica una demostración gratuita, solo con datos inventados, para enseñar el
+sistema. Pasos en `docs/DEMO_NUBE.md`. No es un despliegue de producción.
+
 ### Base de datos externa
 
 Si la base no está en este compose (un PostgreSQL administrado), crea igual dos usuarios
@@ -687,5 +692,6 @@ La carpeta `referencia/` (con `GuiaProcesoBancos.xlsx`) va dentro de `CashContro
 
 - `docs/DECISIONES.md`: decisiones tomadas y su motivo.
 - `docs/SEGURIDAD.md`: las 18 reglas de seguridad de B10 con su evidencia.
+- `docs/DEMO_NUBE.md`: publicar la demostración en Render y Neon.
 - `CHANGELOG.md`: cambios por fase.
 - `app/static/vendor/VERSIONES.md`: origen y hash de HTMX y Pico.css.

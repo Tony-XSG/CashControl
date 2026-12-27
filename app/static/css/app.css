@@ -266,3 +266,13 @@ p.pendiente-prima { margin: 0 0 0.5rem; }
 tr.parte-fija td { background: var(--color-lavanda); }
 .aviso-flotante.aviso-advertencia { color: var(--color-texto); border: 1px solid var(--color-sin-aplicar); border-left-width: 5px; }
 .aviso-advertencia .icono-aviso { background: var(--color-sin-aplicar); }
+
+/* Franja de la demostracion en la nube (MODO_DEMO). */
+.franja-demo {
+  margin: 0;
+  padding: 0.4rem 1rem;
+  text-align: center;
+  color: #5c3a00;
+  background: #fff1d6;
+  border-bottom: 1px solid #e8c88a;
+}
