@@ -16,7 +16,7 @@
   <script src="{{ url_for('static', path='js/conciliar.js').path }}" defer></script>
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf} | tojson }}'>
-  {% if modo_demo %}<p class="franja-demo" role="note"><strong>Demostración.</strong> Todos los datos son inventados. No subas archivos ni captures datos reales.</p>{% endif %}
+  {% if modo_demo %}<p class="franja-demo" role="note"><strong>Demostración.</strong> Todos los datos son inventados.</p>{% endif %}
   <header class="barra">
     <nav class="container-fluid">
       <ul><li><strong class="marca"><span>CC</span>Seguimiento de Cash</strong></li></ul>
